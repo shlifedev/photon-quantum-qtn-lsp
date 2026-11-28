@@ -32,7 +32,8 @@ type CompletionContext =
   | 'inputBlock'
   | 'import'
   | 'enumBase'
-  | 'generic';
+  | 'typeArgument'
+  | 'noSuggestions';
 
 type Locale = 'ko' | 'en';
 
@@ -79,9 +80,9 @@ export function handleCompletion(
       return getImportCompletions();
     case 'enumBase':
       return getEnumBaseCompletions();
-    case 'generic':
-      return getGenericArgCompletions(projectModel);
-    default:
+    case 'typeArgument':
+      return getTypeCompletions(projectModel);
+    case 'noSuggestions':
       return [];
   }
 }
@@ -91,24 +92,52 @@ function detectContext(code: string): CompletionContext {
   const lineStart = Math.max(code.lastIndexOf('\n'), code.lastIndexOf('\r'));
   const line = code.slice(lineStart + 1);
 
-  let brackets = 0;
   const blocks: string[] = [];
-  let lastWord = '';
-  for (const token of code.match(/[A-Za-z_@][A-Za-z0-9_@]*|[{}\[\]]/g) ?? []) {
+  const argumentsStack: { close: string; context: CompletionContext }[] = [];
+  let previous = '';
+  let beforePrevious = '';
+  for (const token of code.match(/[A-Za-z_@][A-Za-z0-9_@]*|[{}\[\]()<>;,]/g) ?? []) {
     switch (token) {
-      case '[': brackets++; break;
-      case ']': brackets = Math.max(0, brackets - 1); break;
-      case '{': blocks.push(lastWord); lastWord = ''; break;
-      case '}': blocks.pop(); lastWord = ''; break;
-      default: lastWord = token;
+      case '{':
+        blocks.push(previous);
+        argumentsStack.length = 0;
+        break;
+      case '}':
+        blocks.pop();
+        argumentsStack.length = 0;
+        break;
+      case ';':
+        argumentsStack.length = 0;
+        break;
+      case '[':
+        argumentsStack.push({
+          close: ']',
+          context: previous === 'bitset' || previous === '>' ? 'noSuggestions' : 'attribute',
+        });
+        break;
+      case '(':
+        argumentsStack.push({ close: ')', context: beforePrevious === 'signal' ? 'typeArgument' : 'noSuggestions' });
+        break;
+      case '<':
+        argumentsStack.push({
+          close: '>',
+          context: ['QString', 'QStringUtf8', 'qstring', 'qstringutf8'].includes(previous) ? 'noSuggestions' : 'typeArgument',
+        });
+        break;
+      case ']':
+      case ')':
+      case '>':
+        if (argumentsStack[argumentsStack.length - 1]?.close === token) argumentsStack.pop();
+        break;
     }
+    beforePrevious = previous;
+    previous = token;
   }
 
-  if (brackets > 0) return 'attribute';
-  if (line.lastIndexOf('<') > line.lastIndexOf('>')) return 'generic';
-  // Keep trailing whitespace: completion is useful immediately after `import `.
+  const argument = argumentsStack[argumentsStack.length - 1];
+  if (argument) return argument.context;
   if (/^\s*import\s+\w*$/.test(line)) return 'import';
-  if (/^\s*(enum|flags)\s+\w+\s*:\s*\w*$/.test(line)) return 'enumBase';
+  if (/^\s*(enum|flags)\s+[\w@]+\s*:\s*\w*$/.test(line)) return 'enumBase';
   if (blocks[blocks.length - 1] === 'input') return 'inputBlock';
   return blocks.length > 0 ? 'fieldType' : 'topLevel';
 }
@@ -141,19 +170,21 @@ function getTopLevelCompletions(): CompletionItem[] {
  * Get field type completions (primitives + quantum types + collections + user-defined)
  */
 function getFieldTypeCompletions(projectModel: ProjectModel): CompletionItem[] {
-  const items: CompletionItem[] = [];
-
   const locale = getCurrentLocale();
-
-  // Field modifier keywords (synced, local, remote, nothashed, ...)
-  for (const keyword of FIELD_MODIFIER_KEYWORDS) {
+  const modifiers = FIELD_MODIFIER_KEYWORDS.map(keyword => {
     const info = KEYWORD_MAP.get(keyword);
-    items.push({
+    return {
       label: keyword,
       kind: CompletionItemKind.Keyword,
       detail: info ? getDescription(info, locale) : keyword,
-    });
-  }
+    };
+  });
+  return [...modifiers, ...getTypeCompletions(projectModel)];
+}
+
+function getTypeCompletions(projectModel: ProjectModel): CompletionItem[] {
+  const items: CompletionItem[] = [];
+  const locale = getCurrentLocale();
 
   // Primitive types
   for (const type of PRIMITIVE_TYPES) {
@@ -279,13 +310,6 @@ function getEnumBaseCompletions(): CompletionItem[] {
 
   enumBaseCompletionCache.set(locale, completions);
   return completions;
-}
-
-/**
- * Get generic type argument completions (same as field types)
- */
-function getGenericArgCompletions(projectModel: ProjectModel): CompletionItem[] {
-  return getFieldTypeCompletions(projectModel);
 }
 
 /**
