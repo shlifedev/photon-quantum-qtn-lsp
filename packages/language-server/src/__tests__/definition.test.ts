@@ -47,3 +47,8 @@ describe('Definition lexical context', () => {
     expect(define('struct @Stats {}\ncomponent P { @Stats Value; }', 1, 17)?.range.start.line).toBe(0);
   });
 });
+
+it('keeps a qualified reference distinct from an unrelated local type', () => {
+  const source = 'struct Stats {}\nimport Game.Stats;\ncomponent P { Game.Stats Value; }';
+  expect(define(source, 2, 22)).toBeNull();
+});

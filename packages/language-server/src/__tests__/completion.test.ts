@@ -160,3 +160,28 @@ describe('Valid field type suggestions', () => {
     for (const name of ['OnHit', 'OnDamage', 'input', 'global']) expect(labels).not.toContain(name);
   });
 });
+
+describe('Type and size arguments', () => {
+  it.each([
+    'signal Damage(',
+    'signal Damage(FP amount,\n',
+    'input { dictionary<list<FP>,\n',
+  ])('suggests only types inside %s', prefix => {
+    const lines = prefix.split('\n');
+    const labels = complete('struct Stats {}\n' + prefix, lines.length, lines[lines.length - 1].length);
+    expect(labels).toEqual(expect.arrayContaining(['Stats', 'FP']));
+    expect(labels).not.toContain('component');
+    expect(labels).not.toContain('local');
+    expect(labels).not.toContain('button');
+  });
+
+  it.each(['array<FP>[', 'bitset[', 'QString<', 'QStringUtf8<'])('leaves numeric sizes in %s to the author', type => {
+    const line = 'component Player { ' + type;
+    expect(complete(line, 0, line.length)).toEqual([]);
+  });
+
+  it('offers enum base types for an escaped enum name', () => {
+    const line = 'enum @event : ';
+    expect(complete(line, 0, line.length)).toEqual(ENUM_BASE_TYPES);
+  });
+});

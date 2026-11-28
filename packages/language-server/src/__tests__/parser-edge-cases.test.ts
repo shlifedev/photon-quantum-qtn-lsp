@@ -228,6 +228,47 @@ describe('Parser recovery regressions', () => {
     expect(result.definitions.some(d => d.name === 'Valid')).toBe(true);
   });
 
+  it.each([
+    'struct', 'event Broken :', 'import', 'import struct', 'using', '#pragma max_players',
+    'signal Broken(', 'signal Broken(FP', 'signal Broken(FP ok, !',
+    'struct Broken { list<', 'struct Broken { nothashed', '[', '[Header(',
+  ])('keeps the next declaration and its fields while editing %s', prefix => {
+    const result = parse(`${prefix}\nstruct Next { FP Value; }`, 'test://recovery.qtn');
+    expect(result.definitions.find(def => def.name === 'Next')).toMatchObject({
+      kind: 'struct', fields: [{ name: 'Value' }],
+    });
+  });
+
+  it('preserves the event modifier after an unfinished modified field', () => {
+    const result = parse('event Broken { nothashed\nsynced event Next {}', 'test://event.qtn');
+    expect(result.definitions[1]).toMatchObject({ kind: 'event', name: 'Next', modifiers: ['synced'] });
+  });
+
+  it('accepts keyword parameter names and multiline imports while recovering declarations', () => {
+    const result = parse('import\nstruct Data(8);\nsignal Changed(FP\ninput);', 'test://keywords.qtn');
+    expect(result.parseErrors).toEqual([]);
+    expect(result.definitions).toMatchObject([
+      { kind: 'import', name: 'Data', size: 8 },
+      { kind: 'signal', parameters: [{ name: 'input' }] },
+    ]);
+  });
+
+  it.each([' ', '\n'])('retains declaration keywords in qualified and parameter names', gap => {
+    const result = parse(`using Game.${gap}import;\nsignal Use(FP${gap}using, import arg);`, 'test://keyword-names.qtn');
+    expect(result.parseErrors).toEqual([]);
+    expect(result.definitions).toMatchObject([
+      { kind: 'using', name: 'Game.import' },
+      { kind: 'signal', parameters: [{ name: 'using' }, { name: 'arg', typeRef: { name: 'import' } }] },
+    ]);
+  });
+
+  it('skips missing enum members in the outline', () => {
+    const result = parse('enum State { First, , Second }', 'test://enum.qtn');
+    expect((result.definitions[0] as TypeDefinition).enumMembers.map(member => member.name))
+      .toEqual(['First', 'Second']);
+    expect(result.parseErrors.length).toBeGreaterThan(0);
+  });
+
   it('keeps enum members after a missing comma', () => {
     const result = parse('enum State { First Second, Third }', 'test://enum.qtn');
     expect((result.definitions[0] as TypeDefinition).enumMembers.map(m => m.name))

@@ -1,6 +1,8 @@
 // Tests for the hover handler across its lookup tiers:
 // keyword → builtin type → attribute → user-defined symbol.
 
+import { resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { describe, it, expect } from 'vitest';
 import { handleHover } from '../hover.js';
 import { setupDocument, pos } from './helpers.js';
@@ -65,4 +67,17 @@ describe('Hover lexical context', () => {
   it.each(['// FP', '/* FP */', '[Tooltip("FP")]'])('ignores %s', text => {
     expect(hoverText(text, 0, text.indexOf('FP') + 1)).toBeNull();
   });
+});
+
+it('shows the qualified imported type when a local type has the same last segment', () => {
+  const source = 'struct Stats {}\nimport Game.Stats;\ncomponent P { Game. /* namespace */\n  Stats Value; }';
+  expect(hoverText(source, 3, 4)).toContain('import type');
+});
+
+it('shows the readable file name for an encoded file URI', () => {
+  const source = 'struct Stats {}';
+  const file = pathToFileURL(resolve('플레이어 Stats.qtn')).href;
+  const { projectModel, documents, uri } = setupDocument(source, file);
+  const hover = handleHover({ textDocument: { uri }, position: pos(0, 8) }, projectModel, documents);
+  expect(hover?.contents).toMatchObject({ value: expect.stringContaining('플레이어 Stats.qtn') });
 });

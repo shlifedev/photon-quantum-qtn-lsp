@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { createHash } from 'node:crypto';
 import * as fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { zipSync, strToU8 } from 'fflate';
-import { manifest, prepareRuntime, sha256, verifyChecksum, verifyRuntime } from '../prepare-node-runtime.mjs';
+import { executableName, manifest, platformsFor, prepareRuntime, sha256, verifyChecksum, verifyRuntime } from '../prepare-node-runtime.mjs';
 import { unpackPackage } from '../test-packaged-server.mjs';
 
 async function fixture(run) {
@@ -77,7 +78,7 @@ test('VSCode package inspection requires the client and server bundles', () => f
   const files = await vscodeFiles();
   delete files['extension/dist/extension.js'];
   await fs.writeFile(archive, zipSync(files));
-  await assert.rejects(unpackPackage(archive, 'vscode', path.join(directory, 'output')), /Missing VSCode package file/);
+  await assert.rejects(unpackPackage(archive, 'vscode', path.join(directory, 'output')), /Missing vscode package file/);
 }));
 
 test('VSCode package inspection rejects stale grammar', () => fixture(async directory => {
@@ -102,3 +103,33 @@ test('VSCode package inspection accepts a self-contained extension', () => fixtu
   const server = await unpackPackage(archive, 'vscode', path.join(directory, 'output'));
   assert.equal(await fs.readFile(server, 'utf8'), '// server fixture');
 }));
+
+for (const [kind, prefix, server, grammarPath] of [
+  ['vs', '', 'LanguageServer/server.js', 'Grammars/qtn.tmLanguage.json'],
+  ['jetbrains', 'plugin/', 'language-server/out/server.js', 'bundles/qtn.tmbundle/Syntaxes/qtn.tmLanguage.json'],
+]) {
+  test(`${kind} package inspection requires the shared grammar and accepts Windows line endings`, () => fixture(async directory => {
+    const files = { [prefix + server]: strToU8('// server') };
+    const executable = strToU8('fixture executable');
+    const hash = createHash('sha256').update(executable).digest('hex');
+    for (const platform of platformsFor(kind)) {
+      const runtime = `${prefix}runtimes/${platform}/`;
+      files[runtime + executableName(platform)] = executable;
+      files[runtime + 'LICENSE'] = strToU8('Node.js MIT license fixture');
+      files[runtime + 'runtime.json'] = strToU8(JSON.stringify({
+        version: manifest.version, platform, archiveSha256: manifest.artifacts[platform].sha256, executableSha256: hash,
+      }));
+    }
+    const archive = path.join(directory, 'plugin.zip');
+    const inspect = async () => {
+      await fs.writeFile(archive, zipSync(files));
+      return unpackPackage(archive, kind, path.join(directory, 'output'));
+    };
+    await assert.rejects(inspect, /Missing .*package file/);
+    files[prefix + grammarPath] = strToU8('{}');
+    await assert.rejects(inspect, /Packaged grammar is stale/);
+    const grammar = await fs.readFile(new URL('../../packages/shared/syntaxes/qtn.tmLanguage.json', import.meta.url), 'utf8');
+    files[prefix + grammarPath] = strToU8(grammar.replace(/\r?\n/g, '\r\n'));
+    assert.equal(await inspect(), path.join(directory, 'output', server));
+  }));
+}
