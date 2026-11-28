@@ -65,6 +65,13 @@ component UsesImports {
     expect(bar?.kind).toBe(SymbolKind.Enum);
   });
 
+  it('registers qualified struct and enum imports under their complete names', () => {
+    const model = new ProjectModel();
+    model.updateDocument('test://qualified-imports.qtn', 'import struct Game.Data(12);\nimport enum Game.State(byte);');
+    expect(model.getSymbolTable().lookup('Game.Data')).toMatchObject({ kind: SymbolKind.Struct, detail: 'import struct (12)' });
+    expect(model.getSymbolTable().lookup('Game.State')).toMatchObject({ kind: SymbolKind.Enum, detail: 'import enum (byte)' });
+  });
+
   it('registers imported component declarations as external symbols', () => {
     const projectModel = new ProjectModel();
     projectModel.updateDocument('test://component-import.qtn', `

@@ -24,6 +24,7 @@ import {
   CompletionRequest,
   DidCloseTextDocumentNotification,
   DidChangeWatchedFilesNotification,
+  DidChangeWorkspaceFoldersNotification,
   WorkspaceSymbolRequest,
   FileChangeType,
   PublishDiagnosticsNotification,
@@ -89,14 +90,15 @@ beforeAll(async () => {
   });
   connection.listen();
 
-  await connection.sendRequest(InitializeRequest.type, {
+  const init = await connection.sendRequest(InitializeRequest.type, {
     processId: process.pid,
     rootUri: null,
-    capabilities: {},
+    capabilities: { workspace: { workspaceFolders: true } },
     workspaceFolders: [
       { uri: vscodeStyleUri(workspaceDir), name: path.basename(workspaceDir) },
     ],
   });
+  expect(init.capabilities.workspace?.workspaceFolders).toMatchObject({ supported: true, changeNotifications: true });
   connection.sendNotification(InitializedNotification.type, {});
 
   connection.sendNotification(DidOpenTextDocumentNotification.type, {
@@ -157,6 +159,28 @@ describe('encoded-URI workspace (real server.js over stdio)', () => {
 
 
 describe('Workspace file lifecycle over LSP', () => {
+  it.each(['file', 'parent'])('drops a closed buffer after its %s changes filesystem type', async replacement => {
+    const dir = fs.mkdtempSync(path.join(workspaceDir, 'replaced-'));
+    const file = path.join(dir, 'source.qtn');
+    const uri = vscodeStyleUri(file);
+    const name = `ReplacedPath_${replacement}`;
+    const source = `struct ${name} {}`;
+    fs.writeFileSync(file, source);
+    await connection.sendNotification(DidOpenTextDocumentNotification.type, {
+      textDocument: { uri, languageId: 'qtn', version: 1, text: source },
+    });
+    fs.unlinkSync(file);
+    if (replacement === 'file') {
+      fs.mkdirSync(file);
+    } else {
+      fs.rmdirSync(dir);
+      fs.writeFileSync(dir, 'parent is now a file');
+    }
+    await connection.sendNotification(DidCloseTextDocumentNotification.type, { textDocument: { uri } });
+    await expect.poll(async () => (await connection.sendRequest(WorkspaceSymbolRequest.type,
+      { query: name }))?.length).toBe(0);
+  });
+
   it('keeps an externally deleted open buffer until it closes, then indexes recreations', async () => {
     const file = path.join(workspaceDir, 'lifecycle.qtn');
     const uri = vscodeStyleUri(file);
@@ -214,5 +238,52 @@ describe('Generated file watcher events', () => {
     expect(await names()).toEqual(['GeneratedCopy']);
     await connection.sendNotification(DidCloseTextDocumentNotification.type, { textDocument: { uri } });
     expect(await names()).toEqual([]);
+  });
+});
+
+describe('Workspace membership over LSP', () => {
+  const names = async (query: string) => (await connection.sendRequest(WorkspaceSymbolRequest.type, { query }))
+    ?.map(symbol => symbol.name);
+
+  it('forgets an existing external file when its editor closes', async () => {
+    const external = fs.mkdtempSync(path.join(os.tmpdir(), 'qtn-outside-'));
+    try {
+      const file = path.join(external, 'external.qtn');
+      const uri = vscodeStyleUri(file);
+      fs.writeFileSync(file, 'struct MembershipExternal {}');
+      await connection.sendNotification(DidOpenTextDocumentNotification.type, {
+        textDocument: { uri, languageId: 'qtn', version: 1, text: 'struct MembershipExternal {}' },
+      });
+      expect(await names('MembershipExternal')).toEqual(['MembershipExternal']);
+      await connection.sendNotification(DidCloseTextDocumentNotification.type, { textDocument: { uri } });
+      expect(await names('MembershipExternal')).toEqual([]);
+    } finally {
+      fs.rmSync(external, { recursive: true, force: true });
+    }
+  });
+
+  it('indexes an added root and retains only its open buffers when removed', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'qtn-@folder-'));
+    const folder = { uri: vscodeStyleUri(dir), name: 'Added folder' };
+    const uri = vscodeStyleUri(path.join(dir, 'open.qtn'));
+    try {
+      fs.writeFileSync(path.join(dir, 'closed.qtn'), 'struct FolderMemberClosed {}');
+      fs.writeFileSync(path.join(dir, 'open.qtn'), 'struct FolderMemberDisk {}');
+      await connection.sendNotification(DidChangeWorkspaceFoldersNotification.type, {
+        event: { added: [folder], removed: [] },
+      });
+      await expect.poll(() => names('FolderMember'), { timeout: 5000 }).toEqual(['FolderMemberClosed', 'FolderMemberDisk']);
+      await connection.sendNotification(DidOpenTextDocumentNotification.type, {
+        textDocument: { uri, languageId: 'qtn', version: 1, text: 'struct FolderMemberEdited {}' },
+      });
+      await connection.sendNotification(DidChangeWorkspaceFoldersNotification.type, {
+        event: { added: [], removed: [folder] },
+      });
+      expect(await names('FolderMember')).toEqual(['FolderMemberEdited']);
+      await connection.sendNotification(DidCloseTextDocumentNotification.type, { textDocument: { uri } });
+      expect(await names('FolderMember')).toEqual([]);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

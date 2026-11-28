@@ -11,3 +11,18 @@
  * block comment
  */
 // <- comment.block.qtn
+
+#define MAX_VALUE 16 // 42
+//                      ^^ comment.line.double-slash.qtn
+
+  list</* > */ int> Values;
+//        ^ comment.block.qtn
+//                ^ punctuation.definition.generic.end.qtn
+
+  [Header(/* ) */ "info")]
+//           ^ comment.block.qtn
+//                ^^^^^^ string.quoted.double.qtn
+
+#define VERSION 1 /* build
+  */ struct Build {}
+//   ^^^^^^ keyword.declaration.qtn

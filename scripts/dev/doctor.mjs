@@ -25,7 +25,7 @@ export async function inspectEnvironment(directory = root, nodeVersion = process
     const missing = [];
     for (const name of Object.keys({ ...manifest.dependencies, ...manifest.devDependencies })) {
       const installed = await fs.readFile(path.join(base, 'node_modules', name, 'package.json'), 'utf8')
-        .then(JSON.parse, () => null);
+        .then(JSON.parse).catch(() => null);
       if (!installed || installed.version !== lock.packages?.[`node_modules/${name}`]?.version) missing.push(name);
     }
     checks.push({ name: `dependencies:${relative}`, status: missing.length ? 'fail' : 'pass',

@@ -4,6 +4,7 @@
 
 import { tokenizeWithErrors, QtnToken, TokenType } from './lexer.js';
 import {
+  MISSING_IDENTIFIER,
   type SourceRange,
   type Position,
   type TypeReference,
@@ -33,9 +34,10 @@ import {
 
 const MAX_GENERIC_DEPTH = 32;
 
+const NAMED_BLOCK_KEYWORDS = new Set(['component', 'struct', 'enum', 'flags', 'union', 'event']);
+
 const TOP_LEVEL_KEYWORDS = new Set([
-  'component', 'struct', 'enum', 'flags', 'union', 'event', 'signal',
-  'input', 'global', 'asset', 'import', 'using', 'singleton', 'abstract',
+  ...NAMED_BLOCK_KEYWORDS, 'signal', 'input', 'global', 'asset', 'import', 'using', 'singleton', 'abstract',
   '#pragma', '#define', 'synced', 'client', 'server', 'local', 'remote',
 ]);
 
@@ -134,6 +136,36 @@ class Parser {
     const token = this.current();
     return token.type === TokenType.keyword && TOP_LEVEL_KEYWORDS.has(token.value) &&
       (!FIELD_MODIFIERS.has(token.value) || this.peek().value === 'event');
+  }
+
+  private hasDeclarationHeader(): boolean {
+    if (!this.isDeclarationStart()) return false;
+    const token = this.current();
+    const next = this.peek();
+    if (token.value === 'global' || token.value === 'input') {
+      const previous = this.tokens[this.pos - 1];
+      return next.value === '{' && previous !== undefined &&
+        token.range.start.line > previous.range.end.line &&
+        !NAMED_BLOCK_KEYWORDS.has(previous.value) && previous.value !== ':';
+    }
+    if (next.type !== TokenType.identifier && next.type !== TokenType.keyword) return false;
+    const afterName = this.peek(2);
+    if (NAMED_BLOCK_KEYWORDS.has(token.value)) return afterName.value === '{' || afterName.value === ':';
+    switch (token.value) {
+      case 'asset':
+        return afterName.value === ';';
+      case 'signal':
+        return afterName.value === '(' || afterName.value === ';';
+      case 'singleton':
+      case 'abstract':
+        return next.type === TokenType.keyword;
+      case 'using':
+      case 'import':
+        return afterName.value === ';' || afterName.value === '.' ||
+          afterName.type === TokenType.identifier || afterName.type === TokenType.keyword;
+      default:
+        return true;
+    }
   }
 
   /** Leave recovery anchors for the caller; parsing loops enforce progress. */
@@ -599,10 +631,15 @@ class Parser {
 
     const tok = this.current();
 
+    if (this.hasDeclarationHeader()) {
+      this.addError('Expected import name before the next declaration', tok.range);
+      return null;
+    }
+
     // import struct Name(size);  or  import struct Name;
     if (tok.type === TokenType.keyword && tok.value === 'struct') {
       this.advance();
-      const name = this.expectIdentifierOrKeyword('struct name').value;
+      const name = this.parseDottedName();
       let size: number | undefined;
       if (this.match(TokenType.punctuation, '(')) {
         const numTok = this.expect(TokenType.number);
@@ -623,7 +660,7 @@ class Parser {
     // import enum Name(baseType);  or  import enum Name;
     if (tok.type === TokenType.keyword && tok.value === 'enum') {
       this.advance();
-      const name = this.expectIdentifierOrKeyword('enum name').value;
+      const name = this.parseDottedName();
       let underlyingType: string | undefined;
       if (this.match(TokenType.punctuation, '(')) {
         underlyingType = this.expectIdentifierOrKeyword('underlying type').value;
@@ -798,7 +835,7 @@ class Parser {
 
     // Collect field modifiers: nothashed, synced, local, remote, client, server
     const modifiers: string[] = [];
-    while (this.current().type === TokenType.keyword && FIELD_MODIFIERS.has(this.current().value)) {
+    while (this.current().type === TokenType.keyword && FIELD_MODIFIERS.has(this.current().value) && !this.isDeclarationStart()) {
       modifiers.push(this.advance().value);
     }
 
@@ -860,9 +897,13 @@ class Parser {
     }
 
     while (!this.isEof() && !this.check(TokenType.punctuation, '}') && !this.isDeclarationStart()) {
-      const posBefore = this.pos;
-      const memberStart = this.current().range;
-      const nameTok = this.expectIdentifierOrKeyword('enum member name');
+      const nameTok = this.current();
+      if (nameTok.type !== TokenType.identifier && nameTok.type !== TokenType.keyword) {
+        this.addError('Expected enum member name', nameTok.range);
+        this.skipToEnumRecoveryPoint();
+        continue;
+      }
+      this.advance();
 
       let value: number | undefined;
       if (this.match(TokenType.punctuation, '=')) {
@@ -876,7 +917,7 @@ class Parser {
         kind: 'enumMember',
         name: nameTok.value,
         value,
-        range: this.makeRange(memberStart, endRange),
+        range: this.makeRange(nameTok.range, endRange),
         fileUri: this.fileUri,
       });
 
@@ -888,11 +929,6 @@ class Parser {
           // Try to recover: skip to comma, }, or next identifier
           this.skipToEnumRecoveryPoint();
         }
-      }
-
-      // Infinite loop prevention: ensure we always advance
-      if (this.pos === posBefore && !this.isEof() && !this.check(TokenType.punctuation, '}')) {
-        this.advance();
       }
     }
 
@@ -933,7 +969,8 @@ class Parser {
       if (!typeRef) {
         this.addError('Expected parameter type', this.current().range);
         // Recovery: skip to ')' or ',' so caller can continue
-        while (!this.isEof() && !this.check(TokenType.punctuation, ')') && !this.check(TokenType.punctuation, ',')) {
+        while (!this.isEof() && !this.hasDeclarationHeader() &&
+               !this.check(TokenType.punctuation, ')') && !this.check(TokenType.punctuation, ',')) {
           this.advance();
         }
         if (this.match(TokenType.punctuation, ',')) {
@@ -965,7 +1002,7 @@ class Parser {
   private parseTypeRef(depth: number = 0): TypeReference | null {
     const tok = this.current();
 
-    if (tok.type !== TokenType.identifier && tok.type !== TokenType.keyword) {
+    if ((tok.type !== TokenType.identifier && tok.type !== TokenType.keyword) || this.hasDeclarationHeader()) {
       return null;
     }
 
@@ -1088,14 +1125,14 @@ class Parser {
       this.advance(); // consume '['
 
       // Parse one or more attributes separated by ','
-      while (!this.isEof() && !this.check(TokenType.punctuation, ']')) {
+      while (!this.isEof() && !this.hasDeclarationHeader() && !this.check(TokenType.punctuation, ']')) {
         const attrStart = this.current().range;
         const nameTok = this.expectIdentifierOrKeyword('attribute name');
 
         const args: string[] = [];
         if (this.match(TokenType.punctuation, '(')) {
           // Parse attribute arguments
-          while (!this.isEof() && !this.check(TokenType.punctuation, ')')) {
+          while (!this.isEof() && !this.hasDeclarationHeader() && !this.check(TokenType.punctuation, ')')) {
             const argTok = this.current();
             if (argTok.type === TokenType.string) {
               args.push(argTok.value);
@@ -1146,13 +1183,13 @@ class Parser {
    */
   private expectIdentifierOrKeyword(description: string): QtnToken {
     const tok = this.current();
-    if (tok.type === TokenType.identifier || tok.type === TokenType.keyword) {
+    if (tok.type === TokenType.identifier || (tok.type === TokenType.keyword && !this.hasDeclarationHeader())) {
       return this.advance();
     }
     this.addError(`Expected ${description} but got '${tok.value}'`, tok.range);
     return {
       type: TokenType.identifier,
-      value: '<missing>',
+      value: MISSING_IDENTIFIER,
       range: tok.range,
     };
   }

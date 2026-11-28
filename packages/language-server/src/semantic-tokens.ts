@@ -135,7 +135,6 @@ export function handleSemanticTokensFull(
     const typeRefs = collectTypeReferences(def);
 
     for (const typeRef of typeRefs) {
-      // Look up the base type name in the symbol table (strip dotted prefix for lookup)
       const symbol = symbolTable.lookup(typeRef.name);
       if (!symbol || symbol.source === 'builtin') {
         // Skip unknown types and built-in types (TextMate grammar handles builtin highlighting)
@@ -144,17 +143,12 @@ export function handleSemanticTokensFull(
 
       const tokenType = symbolKindToTokenType(symbol.kind);
 
-      // Derive length from nameRange so it stays correct regardless of how the
-      // name was stored (e.g. nullable types). Fall back to name.length for
-      // multiline dotted names where columns span lines.
-      const { start, end } = typeRef.nameRange;
-      const length = start.line === end.line
-        ? end.character - start.character
-        : typeRef.name.length;
+      const length = typeRef.name.slice(typeRef.name.lastIndexOf('.') + 1).length;
+      const { end } = typeRef.nameRange;
 
       tokens.push({
-        line: start.line,
-        char: start.character,
+        line: end.line,
+        char: end.character - length,
         length,
         tokenType,
         tokenModifiers: 0,
