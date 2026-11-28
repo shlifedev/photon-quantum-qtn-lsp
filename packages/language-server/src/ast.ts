@@ -1,6 +1,8 @@
 // AST Node Types for QTN Language Server
 import { Range } from 'vscode-languageserver-textdocument';
 
+export const MISSING_IDENTIFIER = '<missing>';
+
 // Node kinds matching QTN DSL constructs
 export type NodeKind =
   | 'component' | 'struct' | 'enum' | 'flags' | 'union' | 'asset'
