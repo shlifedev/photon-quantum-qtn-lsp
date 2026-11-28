@@ -26,6 +26,13 @@ export class ProjectFileLoader {
     else this.project.removeDocument(uri);
   }
 
+  retainWorkspaceFiles(contains: (uri: string) => boolean): void {
+    const uris = new Set([...this.pending.keys(), ...this.project.getAllDocuments().keys()]);
+    for (const uri of uris) {
+      if (!contains(uri)) this.deleteFile(uri);
+    }
+  }
+
   async load(uri: string): Promise<void> {
     uri = normalizeUri(uri);
     const request = {};
@@ -46,10 +53,11 @@ export class ProjectFileLoader {
       }
     } catch (error) {
       if (this.pending.get(uri) !== request) return;
+      const code = error instanceof Error && 'code' in error ? error.code : undefined;
       const openText = this.getOpenText(uri);
       if (openText !== undefined) {
         this.project.updateDocument(uri, openText);
-      } else if (error instanceof Error && (error as NodeJS.ErrnoException).code === 'ENOENT') {
+      } else if (code === 'ENOENT' || code === 'ENOTDIR' || code === 'EISDIR') {
         this.project.removeDocument(uri);
       } else {
         const message = error instanceof Error ? error.message : String(error);

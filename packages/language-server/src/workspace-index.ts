@@ -25,15 +25,15 @@ export function shouldSkipDirectory(name: string): boolean {
   return SKIPPED_DIRECTORIES.has(name.toLowerCase());
 }
 
-/** Apply the scan exclusions to watcher events and closed documents too. */
-export function isExcludedWorkspaceFile(uri: string, roots: readonly string[]): boolean {
+/** A root added explicitly can contain source files even beneath another root's cache. */
+export function isWorkspaceSource(uri: string, roots: readonly string[]): boolean {
   let file: string;
   try { file = fileURLToPath(uri); } catch { return false; }
+  if (!file.endsWith('.qtn')) return false;
 
-  const relativePaths = roots.map(root => path.relative(root, file)).filter(relative =>
-    relative !== '..' && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative));
-  // Only inspect directories relative to a containing root. A project itself
-  // may live in a Temp directory, or be explicitly added as a nested root.
-  return relativePaths.length > 0 && relativePaths.every(relative =>
-    relative.split(path.sep).slice(0, -1).some(shouldSkipDirectory));
+  return roots.some(root => {
+    const relative = path.relative(root, file);
+    return relative !== '' && relative !== '..' && !relative.startsWith(`..${path.sep}`) &&
+      !path.isAbsolute(relative) && !relative.split(path.sep).slice(0, -1).some(shouldSkipDirectory);
+  });
 }
