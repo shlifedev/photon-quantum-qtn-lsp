@@ -23,3 +23,7 @@ import singleton BarComponent;
 
 using MyNamespace;
 // <-- keyword.control.qtn
+
+import component Game.Player;
+//     ^^^^^^^^^ keyword.declaration.qtn
+//               ^^^^^^^^^^^ entity.name.type.qtn

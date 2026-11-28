@@ -258,3 +258,14 @@ event ChildEvent : BaseEvent {
     );
   });
 });
+
+it('highlights the type segment of a qualified import on its source line', () => {
+  const source = 'import Game.Stats;\ncomponent P {\n  Game. /* stats type */\n    Stats Value;\n}';
+  const tokens = decodeTokens(getTokens(source).data);
+  expect(tokens).toEqual([expect.objectContaining({ line: 3, char: 4, length: 5 })]);
+});
+
+it.each(['', '          '])('ignores incomplete qualified imports and references at indent %j', indent => {
+  const source = `import Game.;\ncomponent P {\n${indent}Game.\n}`;
+  expect(getTokens(source).data).toEqual([]);
+});

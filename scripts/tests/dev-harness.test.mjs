@@ -93,6 +93,7 @@ test('doctor catches unsupported Node and missing or stale locked dependencies',
     await fs.mkdir(modules, { recursive: true });
     await fs.writeFile(path.join(modules, 'package.json'), '{"version":"1.0.0"}');
   }
+  await fs.writeFile(path.join(directory, 'node_modules/fixture/package.json'), '{"version":');
   const stale = await inspectEnvironment(directory, '22.23.3');
   assert.equal(stale.checks.filter(check => check.name.startsWith('dependencies:') && check.status === 'fail').length, 3);
 }));

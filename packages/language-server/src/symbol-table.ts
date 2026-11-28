@@ -1,6 +1,7 @@
 // Symbol Table for QTN Language Server
 import { SymbolKind, Location, Range } from 'vscode-languageserver';
 import {
+  MISSING_IDENTIFIER,
   QtnDocument,
   Definition,
   TypeDefinition,
@@ -134,6 +135,7 @@ export class SymbolTable {
 
   // Process a single definition and add to symbol table
   private processDefinition(def: Definition, fileUri: string): void {
+    if (def.name?.includes(MISSING_IDENTIFIER)) return;
     switch (def.kind) {
       case 'component':
       case 'struct':
