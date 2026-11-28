@@ -78,7 +78,7 @@
       "patterns": [
         {
           "begin": "^\\s*(#(pragma|define))\\b",
-          "end": "$",
+          "end": "$|(?=//|/\\*)",
           "beginCaptures": {
             "1": {
               "name": "keyword.control.directive.qtn"
@@ -104,6 +104,7 @@
             "1": { "name": "punctuation.definition.annotation.end.qtn" }
           },
           "patterns": [
+            { "include": "#comments" },
             {
               "name": "support.type.attribute.qtn",
               "match": "(?<=\\[)[A-Za-z_]\\w*"
@@ -124,6 +125,7 @@
                 "1": { "name": "punctuation.definition.annotation.end.qtn" }
               },
               "patterns": [
+                { "include": "#comments" },
                 { "include": "#strings" },
                 { "include": "#numbers" },
                 {
@@ -179,6 +181,7 @@
             }
           },
           "patterns": [
+            { "include": "#comments" },
             { "include": "#types-generic" },
             { "include": "#types-primitive" },
             { "include": "#types-quantum" },
@@ -202,6 +205,7 @@
             }
           },
           "patterns": [
+            { "include": "#comments" },
             { "include": "#numbers" }
           ]
         },
@@ -385,7 +389,7 @@
           }
         },
         {
-          "match": "\\b(import)\\s+(enum|struct)\\s+([A-Za-z_]\\w*)",
+          "match": "\\b(import)\\s+(enum|struct|component)\\s+([A-Za-z_][A-Za-z0-9_.]*)",
           "captures": {
             "1": {
               "name": "keyword.control.qtn"
