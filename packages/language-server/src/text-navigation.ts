@@ -1,45 +1,23 @@
 import { Position } from 'vscode-languageserver';
 import { TextDocument } from 'vscode-languageserver-textdocument';
+import { type QtnToken, tokenize, TokenType } from './lexer.js';
 
-export interface IdentifierOptions {
-  allowHashPrefix?: boolean;
+function isName(token: QtnToken | undefined): boolean {
+  return token?.type === TokenType.identifier || token?.type === TokenType.keyword;
 }
 
-export function getIdentifierAtPosition(
-  document: TextDocument,
-  position: Position,
-  options: IdentifierOptions = {}
-): string | null {
-  const text = document.getText();
-  const offset = document.offsetAt(position);
+export function getIdentifierAtPosition(document: TextDocument, position: Position): string | null {
+  const tokens = tokenize(document.getText());
+  const index = tokens.findIndex(token => isName(token) && token.range.start.line === position.line &&
+    token.range.start.character <= position.character && position.character <= token.range.end.character);
+  if (index < 0) return null;
 
-  if (getCodeContext(text, offset).inCommentOrString) {
-    return null;
-  }
-
-  let start = offset;
-  while (start > 0 && isIdentifierChar(text[start - 1])) {
-    start--;
-  }
-
-  if (options.allowHashPrefix && start > 0 && text[start - 1] === '#') {
-    start--;
-  }
-
-  let end = offset;
-  while (end < text.length && isIdentifierChar(text[end])) {
-    end++;
-  }
-
-  if (start === end) {
-    return null;
-  }
-
-  return text.substring(start, end);
-}
-
-export function isIdentifierChar(ch: string): boolean {
-  return /^[a-zA-Z0-9_@]$/.test(ch);
+  const isDot = (token: QtnToken | undefined) => token?.type === TokenType.punctuation && token.value === '.';
+  let first = index;
+  let last = index;
+  while (isDot(tokens[first - 1]) && isName(tokens[first - 2])) first -= 2;
+  while (isDot(tokens[last + 1]) && isName(tokens[last + 2])) last += 2;
+  return tokens.slice(first, last + 1).map(token => token.value).join('');
 }
 
 /** Mask comments/strings while preserving UTF-16 offsets and line endings. */

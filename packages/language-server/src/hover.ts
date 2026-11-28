@@ -1,6 +1,8 @@
 // Hover handler for QTN Language Server
 // Provides contextual documentation and type info when hovering over symbols
 
+import { basename } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { HoverParams, Hover, MarkupKind, SymbolKind } from 'vscode-languageserver';
 import { TextDocuments } from 'vscode-languageserver';
 import { TextDocument } from 'vscode-languageserver-textdocument';
@@ -36,7 +38,7 @@ export function handleHover(
   }
 
   // Extract the word at the cursor position
-  const word = getIdentifierAtPosition(document, params.position, { allowHashPrefix: true });
+  const word = getIdentifierAtPosition(document, params.position);
   if (!word) {
     return null;
   }
@@ -196,7 +198,7 @@ function createUserDefinedHover(info: import('./symbol-table.js').SymbolInfo): H
   if (info.source === 'user' && info.location.uri !== 'builtin://') {
     // Extract filename from URI
     const filenames = [...new Set((info.declarations ?? [info.location]).map(location =>
-      location.uri.split('/').pop() || location.uri))];
+      declarationFilename(location.uri)))];
     const declaredLabel = locale === 'ko' ? '선언 위치' : 'Declared in';
     markdown += `\n\n${declaredLabel}: ${filenames.map(filename => `\`${filename}\``).join(', ')}`;
   }
@@ -207,4 +209,12 @@ function createUserDefinedHover(info: import('./symbol-table.js').SymbolInfo): H
       value: markdown
     }
   };
+}
+
+function declarationFilename(uri: string): string {
+  try {
+    return basename(fileURLToPath(uri));
+  } catch {
+    return uri.split('/').pop() || uri;
+  }
 }
