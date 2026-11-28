@@ -9,6 +9,7 @@ import {
   InitializeParams,
   InitializeResult,
   FileChangeType,
+  type WorkspaceFolder,
 } from 'vscode-languageserver/node';
 import { TextDocument } from 'vscode-languageserver-textdocument';
 import { promises as fs, type Dirent } from 'fs';
@@ -22,7 +23,7 @@ import { handleHover } from './hover.js';
 import { handleDocumentSymbol, handleWorkspaceSymbol } from './symbols.js';
 import { handleSemanticTokensFull, tokenTypes, tokenModifiers } from './semantic-tokens.js';
 import { setLocale } from './locale.js';
-import { shouldSkipDirectory, isExcludedWorkspaceFile } from './workspace-index.js';
+import { shouldSkipDirectory, isWorkspaceSource } from './workspace-index.js';
 import { normalizeUri } from './uri-utils.js';
 
 // Create the transport selected by the client (--stdio for packaged extensions).
@@ -39,6 +40,7 @@ const fileLoader = new ProjectFileLoader(
   message => connection.console.warn(message),
 );
 let workspaceRoots: string[] = [];
+let supportsWorkspaceFolders = false;
 
 const IDENTIFIER_TRIGGER_CHARACTERS = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_'.split('');
 const COMPLETION_TRIGGER_CHARACTERS = ['.', '<', '[', '#', ...IDENTIFIER_TRIGGER_CHARACTERS];
@@ -46,6 +48,7 @@ const COMPLETION_TRIGGER_CHARACTERS = ['.', '<', '[', '#', ...IDENTIFIER_TRIGGER
 // Initialize handler - declare server capabilities
 connection.onInitialize((params: InitializeParams): InitializeResult => {
   workspaceRoots = getWorkspaceRoots(params);
+  supportsWorkspaceFolders = params.capabilities.workspace?.workspaceFolders === true;
 
   // Read locale from initialization options
   const options = params.initializationOptions as { locale?: string } | undefined;
@@ -53,6 +56,7 @@ connection.onInitialize((params: InitializeParams): InitializeResult => {
 
   return {
     capabilities: {
+      workspace: { workspaceFolders: { supported: true, changeNotifications: supportsWorkspaceFolders } },
       // Incremental document sync - only send changes, not full text
       textDocumentSync: TextDocumentSyncKind.Incremental,
 
@@ -87,7 +91,19 @@ connection.onInitialize((params: InitializeParams): InitializeResult => {
 });
 
 connection.onInitialized(() => {
-  void indexWorkspaceFiles();
+  if (supportsWorkspaceFolders) {
+    connection.workspace.onDidChangeWorkspaceFolders(({ added, removed }) => {
+      const removedRoots = folderPaths(removed);
+      workspaceRoots = workspaceRoots.filter(root => !removedRoots.includes(root));
+      const addedRoots = folderPaths(added).filter(root => !workspaceRoots.includes(root));
+      workspaceRoots = [...workspaceRoots, ...addedRoots];
+      if (removedRoots.length) {
+        fileLoader.retainWorkspaceFiles(uri => isWorkspaceSource(uri, workspaceRoots));
+      }
+      void indexWorkspaceFiles(addedRoots);
+    });
+  }
+  void indexWorkspaceFiles(workspaceRoots);
 });
 
 // Document change handler - update project model when documents change
@@ -97,18 +113,17 @@ documents.onDidChangeContent((change) => {
 
 // Document close handler - keep workspace files indexed from disk.
 documents.onDidClose((event) => {
-  if (isExcludedWorkspaceFile(event.document.uri, workspaceRoots)) {
-    fileLoader.deleteFile(event.document.uri);
-  } else {
+  if (isWorkspaceSource(event.document.uri, workspaceRoots)) {
     void fileLoader.load(event.document.uri);
+  } else {
+    fileLoader.deleteFile(event.document.uri);
   }
 });
 
 // Handle workspace file changes (external edits, file creation/deletion)
 connection.onDidChangeWatchedFiles((params) => {
   for (const change of params.changes) {
-    if (!change.uri.endsWith('.qtn')) continue;
-    if (isExcludedWorkspaceFile(change.uri, workspaceRoots)) continue;
+    if (!isWorkspaceSource(change.uri, workspaceRoots)) continue;
 
     switch (change.type) {
       case FileChangeType.Deleted:
@@ -124,15 +139,12 @@ connection.onDidChangeWatchedFiles((params) => {
   }
 });
 
-function getWorkspaceRoots(params: InitializeParams): string[] {
-  const roots: string[] = [];
+function folderPaths(folders: readonly WorkspaceFolder[]): string[] {
+  return folders.map(folder => uriToFilePath(folder.uri)).filter((root): root is string => root !== null);
+}
 
-  for (const folder of params.workspaceFolders ?? []) {
-    const filePath = uriToFilePath(folder.uri);
-    if (filePath) {
-      roots.push(filePath);
-    }
-  }
+function getWorkspaceRoots(params: InitializeParams): string[] {
+  const roots = folderPaths(params.workspaceFolders ?? []);
 
   if (roots.length === 0 && params.rootUri) {
     const filePath = uriToFilePath(params.rootUri);
@@ -142,18 +154,19 @@ function getWorkspaceRoots(params: InitializeParams): string[] {
   }
 
   if (roots.length === 0 && params.rootPath) {
-    roots.push(params.rootPath);
+    roots.push(path.resolve(params.rootPath));
   }
 
   return roots;
 }
 
-async function indexWorkspaceFiles(): Promise<void> {
-  for (const root of workspaceRoots) {
+async function indexWorkspaceFiles(roots: readonly string[]): Promise<void> {
+  for (const root of roots) {
     try {
       const files = await findQtnFiles(root);
       // Bound concurrent reads to avoid exhausting file descriptors in large Unity projects.
       for (let offset = 0; offset < files.length; offset += 32) {
+        if (!workspaceRoots.includes(root)) break;
         await Promise.all(files.slice(offset, offset + 32).map(file => fileLoader.load(pathToFileURL(file).toString())));
       }
     } catch (error) {
@@ -209,7 +222,7 @@ function uriToFilePath(uri: string): string | null {
   }
 
   try {
-    return fileURLToPath(uri);
+    return path.resolve(fileURLToPath(normalizeUri(uri)));
   } catch {
     return null;
   }
