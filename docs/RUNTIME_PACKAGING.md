@@ -31,7 +31,7 @@ npm run test:package -- vs path/to/QtnLSP-vs.vsix
 npm run test:package -- jetbrains path/to/QtnLSP-jetbrains.zip
 ```
 
-The VSCode check validates the client/server bundles, manifest entry point, and exact shared grammar, then runs the extracted server using the test host’s Node. It does not run the VSCode extension host. Rider/Visual Studio checks use their bundled runtimes.
+All three package checks compare the shipped grammar with the shared source, allowing for Windows line endings. The VSCode check also validates the client/server bundles and manifest entry point, then runs the extracted server using the test host’s Node. It does not run the VSCode extension host. Rider/Visual Studio checks use their bundled runtimes.
 
 Package tests unpack the actual artifact into a path containing spaces and Korean characters. They verify all required runtimes and notices, reject unexpected runtime payloads, and launch the current platform's packaged executable and server. LSP initialization, completion, hover, definition, and clean shutdown are tested with both an empty PATH and a broken Node on PATH. They do not uninstall or alter the host's Node installation. `--inspect-only` checks packaging without claiming executable verification.
 
@@ -39,7 +39,7 @@ CI runs the Rider ZIP on all six native OS/CPU runner combinations and the VSIX 
 
 Before releasing, also install the actual packages into disposable IDE profiles without a system Node:
 
-- VS 2022 and VS 2026: open a `.qtn` file and verify IntelliSense without an activation-failure task.
+- VS 2022: open a `.qtn` file and verify IntelliSense without an activation-failure task.
 - Rider: verify IntelliSense and the Unix execute-bit repair on supported systems.
 - Remove the bundled runtime, or deny execution in a disposable installation: verify one non-modal warning per session, useful diagnostics, and preserved highlighting.
 - These GUI checks are separate from protocol smoke tests. Record each environment as passed, failed, or not run; a packaged-server test alone does not prove IDE UI behavior.

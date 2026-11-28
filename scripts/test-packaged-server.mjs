@@ -29,12 +29,16 @@ export async function unpackPackage(archive, kind, destination) {
       members.push(member);
     }
   }
-  if (kind === 'vscode') {
-    for (const relative of ['dist/extension.js', 'package.json', 'syntaxes/qtn.tmLanguage.json', 'language-configuration.json']) {
-      const member = `${prefix}${relative}`;
-      assert.ok(entries.includes(member), `Missing VSCode package file: ${member}`);
-      members.push(member);
-    }
+  const grammarPath = {
+    vscode: 'syntaxes/qtn.tmLanguage.json',
+    vs: 'Grammars/qtn.tmLanguage.json',
+    jetbrains: 'bundles/qtn.tmbundle/Syntaxes/qtn.tmLanguage.json',
+  }[kind];
+  const clientFiles = kind === 'vscode' ? ['dist/extension.js', 'package.json', 'language-configuration.json'] : [];
+  for (const relative of [grammarPath, ...clientFiles]) {
+    const member = `${prefix}${relative}`;
+    assert.ok(entries.includes(member), `Missing ${kind} package file: ${member}`);
+    members.push(member);
   }
   const allowed = new Set(members);
   for (const entry of entries.filter((name) => name.startsWith(`${prefix}runtimes/`) && !name.endsWith('/'))) {
@@ -58,9 +62,10 @@ export async function unpackPackage(archive, kind, destination) {
     assert.equal(metadata.main, './dist/extension.js', 'VSCode entry point must refer to the packaged client');
     assert.ok(metadata.contributes?.grammars?.some(grammar => grammar.language === 'qtn' &&
       grammar.path === './syntaxes/qtn.tmLanguage.json'), 'VSCode manifest must register the packaged QTN grammar');
-    assert.deepEqual(await fs.readFile(path.join(destination, 'syntaxes/qtn.tmLanguage.json')),
-      await fs.readFile(path.join(root, 'packages/shared/syntaxes/qtn.tmLanguage.json')), 'Packaged grammar is stale');
   }
+  const packagedGrammar = await fs.readFile(path.join(destination, grammarPath), 'utf8');
+  const sharedGrammar = await fs.readFile(path.join(root, 'packages/shared/syntaxes/qtn.tmLanguage.json'), 'utf8');
+  assert.ok(packagedGrammar.replace(/\r\n/g, '\n') === sharedGrammar.replace(/\r\n/g, '\n'), 'Packaged grammar is stale');
   return path.join(destination, servers[0].slice(prefix.length));
 }
 
