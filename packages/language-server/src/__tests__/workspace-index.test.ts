@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { shouldSkipDirectory, isExcludedWorkspaceFile } from '../workspace-index.js';
+import { shouldSkipDirectory, isWorkspaceSource } from '../workspace-index.js';
 
 describe('workspace indexing helpers', () => {
   it('skips generated and auxiliary directories', () => {
@@ -33,32 +33,32 @@ describe('workspace indexing helpers', () => {
 });
 
 
-describe('Watcher path exclusions', () => {
+describe('Workspace source membership', () => {
   const root = path.resolve('/workspace/game');
   const uri = (...parts: string[]) => pathToFileURL(path.join(root, ...parts)).href;
 
   it('excludes generated files without excluding normal source files', () => {
-    expect(isExcludedWorkspaceFile(uri('Library', 'generated.qtn'), [root])).toBe(true);
-    expect(isExcludedWorkspaceFile(uri('Assets', 'Temp', 'copy.qtn'), [root])).toBe(true);
-    expect(isExcludedWorkspaceFile(uri('Assets', 'player.qtn'), [root])).toBe(false);
-    expect(isExcludedWorkspaceFile(uri('Assets', 'Library.qtn'), [root])).toBe(false);
+    expect(isWorkspaceSource(uri('Library', 'generated.qtn'), [root])).toBe(false);
+    expect(isWorkspaceSource(uri('Assets', 'Temp', 'copy.qtn'), [root])).toBe(false);
+    expect(isWorkspaceSource(uri('Assets', 'player.qtn'), [root])).toBe(true);
+    expect(isWorkspaceSource(uri('Assets', 'Library.qtn'), [root])).toBe(true);
   });
 
   it('does not confuse a sibling path with a containing workspace root', () => {
-    expect(isExcludedWorkspaceFile(uri('..', 'game-other', 'Library', 'copy.qtn'), [root])).toBe(false);
+    expect(isWorkspaceSource(uri('..', 'game-other', 'Library', 'copy.qtn'), [root])).toBe(false);
   });
 
   it('ignores excluded directory names above the workspace root', () => {
     const nestedRoot = path.join(root, 'Temp', 'project');
-    expect(isExcludedWorkspaceFile(pathToFileURL(path.join(nestedRoot, 'player.qtn')).href, [nestedRoot])).toBe(false);
+    expect(isWorkspaceSource(pathToFileURL(path.join(nestedRoot, 'player.qtn')).href, [nestedRoot])).toBe(true);
   });
 
   it('honors an explicitly added nested root', () => {
-    expect(isExcludedWorkspaceFile(uri('Library', 'player.qtn'), [root, path.join(root, 'Library')])).toBe(false);
+    expect(isWorkspaceSource(uri('Library', 'player.qtn'), [root, path.join(root, 'Library')])).toBe(true);
   });
 
   it('handles non-file URIs and empty workspace roots', () => {
-    expect(isExcludedWorkspaceFile('untitled:scratch.qtn', [root])).toBe(false);
-    expect(isExcludedWorkspaceFile(uri('Library', 'copy.qtn'), [])).toBe(false);
+    expect(isWorkspaceSource('untitled:scratch.qtn', [root])).toBe(false);
+    expect(isWorkspaceSource(uri('Library', 'copy.qtn'), [])).toBe(false);
   });
 });

@@ -57,6 +57,17 @@ describe('Project file loading', () => {
     expect(names()).toBeUndefined();
   });
 
+  it('discards pending first reads when a workspace folder is removed', async () => {
+    const { read, loader, names } = setup();
+    const disk = deferred();
+    read.mockReturnValue(disk.promise);
+    const loading = loader.load(uri);
+    loader.retainWorkspaceFiles(() => false);
+    disk.resolve('struct RemovedFolderType {}');
+    await loading;
+    expect(names()).toBeUndefined();
+  });
+
   it('retains an open buffer after external deletion and removes it after close', async () => {
     const { read, open, loader, names } = setup();
     open.set(uri, 'struct Unsaved {}');
