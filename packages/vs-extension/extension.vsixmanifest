@@ -5,6 +5,7 @@
     <Description xml:space="preserve">Syntax highlighting and Language Server support for Photon Quantum3 DSL (.qtn) files, including autocomplete, go-to-definition, hover information, and symbols.</Description>
     <MoreInfo>https://github.com/shlifedev/photon-quantum-qtn-lsp</MoreInfo>
     <License>LICENSE</License>
+    <ReleaseNotes>https://github.com/shlifedev/photon-quantum-qtn-lsp/blob/v1.1.34/CHANGELOG.md</ReleaseNotes>
     <Icon>icon.png</Icon>
     <Tags>quantum;qtn;dsl;syntax highlighting;language server</Tags>
     <Categories>Languages</Categories>
