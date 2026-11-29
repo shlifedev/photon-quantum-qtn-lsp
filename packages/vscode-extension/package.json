@@ -4,6 +4,7 @@
   "description": "Syntax highlighting and Language Server support for Photon Quantum3 DSL (.qtn) files, including autocomplete, go-to-definition, hover information, and symbols",
   "version": "1.0.0",
   "publisher": "shlifedev",
+  "icon": "icon.png",
   "main": "./dist/extension.js",
   "activationEvents": [
     "onLanguage:qtn"
