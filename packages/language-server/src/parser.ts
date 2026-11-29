@@ -2,7 +2,7 @@
 // Converts token stream from lexer into AST (ast.ts nodes).
 // Implements panic-mode error recovery: on parse errors, skips to }, ;, or top-level keyword.
 
-import { tokenizeWithErrors, QtnToken, TokenType } from './lexer.js';
+import { CONDITIONAL_DIRECTIVES, tokenizeWithErrors, QtnToken, TokenType } from './lexer.js';
 import {
   MISSING_IDENTIFIER,
   type SourceRange,
@@ -35,6 +35,10 @@ import {
 const MAX_GENERIC_DEPTH = 32;
 
 const NAMED_BLOCK_KEYWORDS = new Set(['component', 'struct', 'enum', 'flags', 'union', 'event']);
+const TYPE_ACCESS_MODIFIERS = new Set(['public', 'internal']);
+const ACCESS_MODIFIED_TYPE_KEYWORDS = new Set([
+  'component', 'struct', 'enum', 'flags', 'union', 'asset', 'singleton', 'abstract',
+]);
 
 const TOP_LEVEL_KEYWORDS = new Set([
   ...NAMED_BLOCK_KEYWORDS, 'signal', 'input', 'global', 'asset', 'import', 'using', 'singleton', 'abstract',
@@ -42,9 +46,16 @@ const TOP_LEVEL_KEYWORDS = new Set([
 ]);
 
 // Field-level modifier keywords that precede a type in field lists
+const FIELD_ACCESS_MODIFIERS = new Set([...TYPE_ACCESS_MODIFIERS, 'private']);
 const FIELD_MODIFIERS = new Set([
   'nothashed', 'synced', 'local', 'remote', 'client', 'server',
+  ...FIELD_ACCESS_MODIFIERS,
 ]);
+const TYPE_REFERENCE_SUFFIXES = new Set(['.', '<', '[', '?', '*']);
+
+function isNameToken(token: QtnToken): boolean {
+  return token.type === TokenType.identifier || token.type === TokenType.keyword;
+}
 
 // ── Parser ─────────────────────────────────────────────────────────
 
@@ -131,38 +142,59 @@ class Parser {
     this.errors.push({ message, range });
   }
 
-  /** Field modifiers are declaration anchors only when followed by `event`. */
-  private isDeclarationStart(): boolean {
-    const token = this.current();
-    return token.type === TokenType.keyword && TOP_LEVEL_KEYWORDS.has(token.value) &&
-      (!FIELD_MODIFIERS.has(token.value) || this.peek().value === 'event');
+  private isAccessModifiedTypeStart(offset: number = 0): boolean {
+    const token = this.peek(offset);
+    const next = this.peek(offset + 1);
+    return token.type === TokenType.keyword && TYPE_ACCESS_MODIFIERS.has(token.value) &&
+      next.type === TokenType.keyword && (ACCESS_MODIFIED_TYPE_KEYWORDS.has(next.value) ||
+        (next.value === 'table' && this.isTableComponentStart(offset + 1)));
   }
 
-  private hasDeclarationHeader(): boolean {
-    if (!this.isDeclarationStart()) return false;
-    const token = this.current();
-    const next = this.peek();
+  private isTableComponentStart(offset: number = 0): boolean {
+    const token = this.peek(offset);
+    const next = this.peek(offset + 1);
+    return token.type === TokenType.keyword && token.value === 'table' &&
+      next.type === TokenType.keyword && next.value === 'component';
+  }
+
+  private isDeclarationStart(offset: number = 0): boolean {
+    const token = this.peek(offset);
+    if (token.type !== TokenType.keyword) return false;
+    if (TYPE_ACCESS_MODIFIERS.has(token.value)) return this.isAccessModifiedTypeStart(offset);
+    const next = this.peek(offset + 1);
+    if (token.value === 'table') return this.isTableComponentStart(offset);
+    return TOP_LEVEL_KEYWORDS.has(token.value) && (!FIELD_MODIFIERS.has(token.value) || next.value === 'event');
+  }
+
+  private hasDeclarationHeader(offset: number = 0): boolean {
+    if (!this.isDeclarationStart(offset)) return false;
+    const token = this.peek(offset);
+    if (TYPE_ACCESS_MODIFIERS.has(token.value) || token.value === 'table') {
+      return this.hasDeclarationHeader(offset + 1);
+    }
+    const next = this.peek(offset + 1);
     if (token.value === 'global' || token.value === 'input') {
-      const previous = this.tokens[this.pos - 1];
+      const previous = this.tokens[this.pos + offset - 1];
       return next.value === '{' && previous !== undefined &&
         token.range.start.line > previous.range.end.line &&
         !NAMED_BLOCK_KEYWORDS.has(previous.value) && previous.value !== ':';
     }
-    if (next.type !== TokenType.identifier && next.type !== TokenType.keyword) return false;
-    const afterName = this.peek(2);
+    if (!isNameToken(next)) return false;
+    const afterName = this.peek(offset + 2);
     if (NAMED_BLOCK_KEYWORDS.has(token.value)) return afterName.value === '{' || afterName.value === ':';
     switch (token.value) {
       case 'asset':
         return afterName.value === ';';
       case 'signal':
-        return afterName.value === '(' || afterName.value === ';';
+        return afterName.value === '(' || afterName.value === ';' ||
+          (next.type === TokenType.keyword && next.value === 'struct' && isNameToken(afterName));
       case 'singleton':
+        return next.type === TokenType.keyword && next.value === 'component' && this.hasDeclarationHeader(offset + 1);
       case 'abstract':
         return next.type === TokenType.keyword;
       case 'using':
       case 'import':
-        return afterName.value === ';' || afterName.value === '.' ||
-          afterName.type === TokenType.identifier || afterName.type === TokenType.keyword;
+        return afterName.value === ';' || afterName.value === '.' || isNameToken(afterName);
       default:
         return true;
     }
@@ -223,9 +255,17 @@ class Parser {
   // ── Top-level dispatch ─────────────────────────────────────────
 
   private parseTopLevel(): Definition | null {
-    // Collect leading attributes
     const attributes = this.tryParseAttributes();
+    const accessModifier = this.isAccessModifiedTypeStart() ? this.advance() : undefined;
+    const definition = this.parseDeclaration(attributes);
+    if (accessModifier && definition && 'modifiers' in definition) {
+      definition.modifiers.unshift(accessModifier.value);
+      definition.range = this.makeRange(accessModifier.range, definition.range);
+    }
+    return definition;
+  }
 
+  private parseDeclaration(attributes: Attribute[]): Definition | null {
     const tok = this.current();
 
     // EOF check after possible attribute parse
@@ -240,6 +280,15 @@ class Parser {
           return this.parseUnion(attributes);
         case 'component':
           return this.parseComponent(false, [], attributes);
+        case 'table': {
+          const tableTok = this.advance();
+          if (this.check(TokenType.keyword, 'component')) {
+            return this.parseComponent(false, ['table'], attributes, tableTok.range);
+          }
+          this.addError("Expected 'component' after 'table'", this.current().range);
+          this.skipToRecoveryPoint();
+          return null;
+        }
         case 'singleton': {
           const singletonTok = this.advance(); // consume 'singleton'
           if (this.check(TokenType.keyword, 'component')) {
@@ -544,6 +593,9 @@ class Parser {
     const kwTok = this.advance(); // consume 'signal'
     const startRange = kwTok.range;
 
+    const structArgs = this.check(TokenType.keyword, 'struct') &&
+      isNameToken(this.peek()) && !this.hasDeclarationHeader();
+    if (structArgs) this.advance();
     const name = this.expectIdentifierOrKeyword('signal name');
 
     let parameters: ParameterDefinition[] = [];
@@ -561,6 +613,7 @@ class Parser {
       kind: 'signal',
       name: name.value,
       nameRange: name.range,
+      ...(structArgs ? { structArgs: true } : {}),
       parameters,
       range: this.makeRange(startRange, endRange),
       fileUri: this.fileUri,
@@ -640,12 +693,7 @@ class Parser {
     if (tok.type === TokenType.keyword && tok.value === 'struct') {
       this.advance();
       const name = this.parseDottedName();
-      let size: number | undefined;
-      if (this.match(TokenType.punctuation, '(')) {
-        const numTok = this.expect(TokenType.number);
-        size = this.parseNumericValue(numTok.value);
-        this.expect(TokenType.punctuation, ')');
-      }
+      const size = this.parseOptionalImportSize();
       this.expect(TokenType.punctuation, ';');
       return {
         kind: 'import',
@@ -677,29 +725,20 @@ class Parser {
       };
     }
 
-    // import singleton Name;
-    if (tok.type === TokenType.keyword && tok.value === 'singleton') {
-      this.advance();
+    const table = this.isTableComponentStart();
+    if (table) this.advance();
+    const singleton = this.match(TokenType.keyword, 'singleton');
+    const component = this.match(TokenType.keyword, 'component');
+    if (singleton || component) {
       const name = this.parseDottedName();
+      const size = this.parseOptionalImportSize();
       this.expect(TokenType.punctuation, ';');
       return {
         kind: 'import',
-        importKind: 'singleton',
+        importKind: singleton ? 'singleton' : 'component',
         name,
-        range: this.makeRange(startRange, this.prevRange()),
-        fileUri: this.fileUri,
-      };
-    }
-
-    // import component Name;
-    if (tok.type === TokenType.keyword && tok.value === 'component') {
-      this.advance();
-      const name = this.parseDottedName();
-      this.expect(TokenType.punctuation, ';');
-      return {
-        kind: 'import',
-        importKind: 'component',
-        name,
+        size,
+        ...(table ? { table: true } : {}),
         range: this.makeRange(startRange, this.prevRange()),
         fileUri: this.fileUri,
       };
@@ -715,6 +754,13 @@ class Parser {
       range: this.makeRange(startRange, this.prevRange()),
       fileUri: this.fileUri,
     };
+  }
+
+  private parseOptionalImportSize(): number | undefined {
+    if (!this.match(TokenType.punctuation, '(')) return undefined;
+    const numTok = this.expect(TokenType.number);
+    this.expect(TokenType.punctuation, ')');
+    return this.parseNumericValue(numTok.value);
   }
 
   // ── Using ──────────────────────────────────────────────────────
@@ -741,15 +787,11 @@ class Parser {
     const kwTok = this.advance(); // consume '#pragma'
     const startRange = kwTok.range;
 
-    const key = this.expectIdentifierOrKeyword('pragma key').value;
-
-    // Value: number or identifier
-    let value: string;
-    if (this.check(TokenType.number)) {
-      value = this.advance().value;
-    } else {
-      value = this.expectIdentifierOrKeyword('pragma value').value;
-    }
+    const line = startRange.start.line;
+    const key = this.expectIdentifierOrKeyword('pragma key', line).value;
+    const value = this.current().range.start.line === line && this.check(TokenType.number)
+      ? this.advance().value
+      : this.expectIdentifierOrKeyword('pragma value', line).value;
 
     const endRange = this.prevRange();
 
@@ -822,6 +864,21 @@ class Parser {
 
   // ── Single field ───────────────────────────────────────────────
 
+  private isFieldModifier(): boolean {
+    const token = this.current();
+    if (token.type !== TokenType.keyword || !FIELD_MODIFIERS.has(token.value) || this.isDeclarationStart()) {
+      return false;
+    }
+    if (!FIELD_ACCESS_MODIFIERS.has(token.value)) return true;
+
+    const next = this.peek();
+    if (next.type === TokenType.punctuation && TYPE_REFERENCE_SUFFIXES.has(next.value)) return false;
+    if (!isNameToken(next)) return true;
+    const afterName = this.peek(2);
+    return afterName.type !== TokenType.eof &&
+      (afterName.type !== TokenType.punctuation || (afterName.value !== ';' && afterName.value !== '}'));
+  }
+
   private parseField(): FieldDefinition | null {
     // Collect field-level attributes
     const attributes = this.tryParseAttributes();
@@ -833,10 +890,14 @@ class Parser {
 
     const startRange = this.current().range;
 
-    // Collect field modifiers: nothashed, synced, local, remote, client, server
-    const modifiers: string[] = [];
-    while (this.current().type === TokenType.keyword && FIELD_MODIFIERS.has(this.current().value) && !this.isDeclarationStart()) {
-      modifiers.push(this.advance().value);
+    const modifierAttrs: Attribute[] = [];
+    while (this.isFieldModifier()) {
+      const modifier = this.advance();
+      modifierAttrs.push({ name: modifier.value, args: [], range: modifier.range });
+    }
+    if (this.isDeclarationStart()) {
+      this.addError('Expected field type before the next declaration', this.current().range);
+      return null;
     }
 
     // Parse type reference
@@ -856,15 +917,6 @@ class Parser {
 
     this.expect(TokenType.punctuation, ';');
     const endRange = this.prevRange();
-
-    // Store modifiers in the field's attributes as pseudo-attributes or
-    // directly; the AST doesn't have a modifiers field on FieldDefinition,
-    // so we prepend modifier pseudo-attributes.
-    const modifierAttrs: Attribute[] = modifiers.map(m => ({
-      name: m,
-      args: [],
-      range: startRange,
-    }));
 
     return {
       kind: 'field',
@@ -1181,9 +1233,9 @@ class Parser {
    * keywords (e.g., a field type could be `button` which is a keyword in
    * the lexer). We accept both.
    */
-  private expectIdentifierOrKeyword(description: string): QtnToken {
+  private expectIdentifierOrKeyword(description: string, line?: number): QtnToken {
     const tok = this.current();
-    if (tok.type === TokenType.identifier || (tok.type === TokenType.keyword && !this.hasDeclarationHeader())) {
+    if ((line === undefined || tok.range.start.line === line) && isNameToken(tok) && !this.hasDeclarationHeader()) {
       return this.advance();
     }
     this.addError(`Expected ${description} but got '${tok.value}'`, tok.range);
@@ -1226,9 +1278,28 @@ class Parser {
 
 // ── Public API ─────────────────────────────────────────────────────
 
+// Project code generation defines are unknown to the editor, so index both branches.
+function withoutConditionalDirectives(tokens: QtnToken[]): QtnToken[] {
+  const declarations: QtnToken[] = [];
+  for (let index = 0; index < tokens.length; index++) {
+    const token = tokens[index];
+    if (token.type !== TokenType.keyword || !CONDITIONAL_DIRECTIVES.has(token.value)) {
+      declarations.push(token);
+      continue;
+    }
+
+    if (token.value === '#ifdef' || token.value === '#ifndef') {
+      const operand = tokens[index + 1];
+      if (operand && operand.range.start.line === token.range.start.line &&
+          isNameToken(operand) && !operand.value.startsWith('#')) index++;
+    }
+  }
+  return declarations;
+}
+
 export function parse(text: string, fileUri: string): QtnDocument {
   const { tokens, errors: lexErrors } = tokenizeWithErrors(text);
-  const parser = new Parser(tokens, fileUri);
+  const parser = new Parser(withoutConditionalDirectives(tokens), fileUri);
   const doc = parser.parse();
   doc.parseErrors.unshift(...lexErrors);
   return doc;

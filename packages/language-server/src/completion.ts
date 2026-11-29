@@ -26,11 +26,13 @@ import { getCodeContext } from './text-navigation.js';
 
 // Completion context types
 type CompletionContext =
+  | 'pragma'
   | 'topLevel'
   | 'fieldType'
   | 'attribute'
   | 'inputBlock'
   | 'import'
+  | 'importComponent'
   | 'enumBase'
   | 'typeArgument'
   | 'noSuggestions';
@@ -68,6 +70,10 @@ export function handleCompletion(
 
   // Generate completions based on context
   switch (context) {
+    case 'pragma':
+      return ['max_players', 'max_components', 'constants_class_name', 'module'].map(label => ({
+        label, kind: CompletionItemKind.Keyword, detail: `#pragma ${label}`,
+      }));
     case 'topLevel':
       return getTopLevelCompletions();
     case 'fieldType':
@@ -76,6 +82,8 @@ export function handleCompletion(
       return getAttributeCompletions();
     case 'inputBlock':
       return getInputBlockCompletions(projectModel);
+    case 'importComponent':
+      return [{ label: 'component', kind: CompletionItemKind.Keyword }];
     case 'import':
       return getImportCompletions();
     case 'enumBase':
@@ -92,10 +100,15 @@ function detectContext(code: string): CompletionContext {
   const lineStart = Math.max(code.lastIndexOf('\n'), code.lastIndexOf('\r'));
   const line = code.slice(lineStart + 1);
 
+  if (/^\s*#pragma\s+\w*$/.test(line)) return 'pragma';
+  if (/^\s*#(?:pragma|define)\s/.test(line) || /^\s*#(?:ifdef|ifndef)(?:[ \t]+[\w@]*)?[ \t]*$/.test(line)) return 'noSuggestions';
+  code = code.replace(/#(?:ifdef|ifndef)[ \t]+[\w@]+|#(?:else|endif)\b|^[ \t]*#(?:pragma|define)[^\r\n]*/gm, '');
+
   const blocks: string[] = [];
   const argumentsStack: { close: string; context: CompletionContext }[] = [];
   let previous = '';
   let beforePrevious = '';
+  let thirdPrevious = '';
   for (const token of code.match(/[A-Za-z_@][A-Za-z0-9_@]*|[{}\[\]()<>;,]/g) ?? []) {
     switch (token) {
       case '{':
@@ -116,7 +129,11 @@ function detectContext(code: string): CompletionContext {
         });
         break;
       case '(':
-        argumentsStack.push({ close: ')', context: beforePrevious === 'signal' ? 'typeArgument' : 'noSuggestions' });
+        argumentsStack.push({
+          close: ')',
+          context: beforePrevious === 'signal' || (thirdPrevious === 'signal' && beforePrevious === 'struct')
+            ? 'typeArgument' : 'noSuggestions',
+        });
         break;
       case '<':
         argumentsStack.push({
@@ -130,14 +147,16 @@ function detectContext(code: string): CompletionContext {
         if (argumentsStack[argumentsStack.length - 1]?.close === token) argumentsStack.pop();
         break;
     }
+    thirdPrevious = beforePrevious;
     beforePrevious = previous;
     previous = token;
   }
 
   const argument = argumentsStack[argumentsStack.length - 1];
   if (argument) return argument.context;
+  if (/^\s*import\s+(?:table|singleton)\s+\w*$/.test(line)) return 'importComponent';
   if (/^\s*import\s+\w*$/.test(line)) return 'import';
-  if (/^\s*(enum|flags)\s+[\w@]+\s*:\s*\w*$/.test(line)) return 'enumBase';
+  if (/^\s*(?:(?:public|internal)\s+)*(enum|flags)\s+[\w@]+\s*:\s*\w*$/.test(line)) return 'enumBase';
   if (blocks[blocks.length - 1] === 'input') return 'inputBlock';
   return blocks.length > 0 ? 'fieldType' : 'topLevel';
 }

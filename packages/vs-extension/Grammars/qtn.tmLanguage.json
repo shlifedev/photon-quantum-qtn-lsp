@@ -77,6 +77,13 @@
     "preprocessor": {
       "patterns": [
         {
+          "match": "(#(?:ifdef|ifndef))\\b(?:[ \\t]+[A-Za-z_]\\w*)?|(#(?:else|endif))\\b",
+          "captures": {
+            "1": { "name": "keyword.control.directive.qtn" },
+            "2": { "name": "keyword.control.directive.qtn" }
+          }
+        },
+        {
           "begin": "^\\s*(#(pragma|define))\\b",
           "end": "$|(?=//|/\\*)",
           "beginCaptures": {
@@ -110,7 +117,7 @@
               "match": "(?<=\\[)[A-Za-z_]\\w*"
             },
             {
-              "match": ",\\s*([A-Za-z_]\\w*)",
+              "match": ",\\s*(@?[A-Za-z_]\\w*)",
               "captures": {
                 "1": { "name": "support.type.attribute.qtn" }
               }
@@ -158,7 +165,7 @@
       "patterns": [
         {
           "name": "support.type.qtn",
-          "match": "\\b(AssetGuid|AssetRef|CallbackFlags|CharacterController2D|CharacterController3D|ColorRGBA|ComponentPrototypeRef|ComponentTypeRef|DistanceJoint|DistanceJoint3D|EntityPrototypeRef|EntityRef|FP|FPBounds2|FPBounds3|FPMatrix|FPMatrix2x2|FPMatrix3x3|FPMatrix4x4|FPQuaternion|FPVector2|FPVector3|FrameMetaData|FrameTimer|HingeJoint|HingeJoint3D|Hit|Hit3D|InputButtons|InputDirection|InputDirectionMagnitude|InputPitchYaw|IntVector2|IntVector3|Joint|Joint3D|LayerMask|MapEntityId|MapEntityLink|NavMeshAvoidanceAgent|NavMeshAvoidanceObstacle|NavMeshPathfinder|NavMeshRegionMask|NavMeshSteeringAgent|NullableFP|NullableFPVector2|NullableFPVector3|NullableNonNegativeFP|PhysicsBody2D|PhysicsBody3D|PhysicsCallbacks2D|PhysicsCallbacks3D|PhysicsCollider2D|PhysicsCollider3D|PhysicsEngineState|PhysicsJoints2D|PhysicsJoints3D|PhysicsQueryRef|PhysicsSceneSettings|PlayerRef|Ptr|QBoolean|QString|QStringUtf8|QueryOptions|RNGSession|Shape2D|Shape3D|SpringJoint|SpringJoint3D|Transform2D|Transform2DVertical|Transform3D|View|qstring|qstringutf8)\\b"
+          "match": "\\b(AssetGuid|AssetRef|CallbackFlags|CharacterController2D|CharacterController3D|CharacterJoint3D|ColorRGBA|ComponentPrototypeRef|ComponentTypeRef|DistanceJoint|DistanceJoint3D|EntityPrototypeRef|EntityRef|EntityGroup|FP|FPBounds2|FPBounds3|FPMatrix|FPMatrix2x2|FPMatrix3x3|FPMatrix4x4|FPQuaternion|FPVector2|FPVector3|FrameMetaData|FrameTimer|GameTimer|HingeJoint|HingeJoint3D|Hit|Hit3D|InputButtons|InputDirection|InputDirectionMagnitude|InputPitchYaw|IntVector2|IntVector3|Joint|Joint3D|LayerMask|MapEntityId|MapEntityLink|NavMeshAvoidanceAgent|NavMeshAvoidanceObstacle|NavMeshPathfinder|NavMeshRegionMask|NavMeshSteeringAgent|NullableFP|NullableFPVector2|NullableFPVector3|NullableNonNegativeFP|PhysicsBody2D|PhysicsBody3D|PhysicsCallbacks2D|PhysicsCallbacks3D|PhysicsCollider2D|PhysicsCollider3D|PhysicsEngineState|PhysicsJoints2D|PhysicsJoints3D|PhysicsQueryRef|PhysicsSceneSettings|PlayerRef|Ptr|QBoolean|QString|QStringUtf8|QueryOptions|RNGSession|Shape2D|Shape3D|SpringJoint|SpringJoint3D|Transform2D|Transform2DVertical|Transform3D|View|qstring|qstringutf8)\\b"
         }
       ]
     },
@@ -246,10 +253,11 @@
     "declarations": {
       "patterns": [
         {
-          "match": "\\b(singleton|abstract)\\s+(component|struct|enum|flags|union|event)\\s+([A-Za-z_]\\w*)(?:\\s*(:)\\s*([A-Za-z_]\\w*))?",
-          "captures": {
+          "begin": "\\b(signal)\\s+(?:(struct)\\s+)?(@?[A-Za-z_]\\w*)\\s*(\\()",
+          "end": "(\\))",
+          "beginCaptures": {
             "1": {
-              "name": "storage.modifier.qtn"
+              "name": "keyword.declaration.qtn"
             },
             "2": {
               "name": "keyword.declaration.qtn"
@@ -258,15 +266,29 @@
               "name": "entity.name.type.qtn"
             },
             "4": {
-              "name": "punctuation.separator.inheritance.qtn"
-            },
-            "5": {
-              "name": "entity.other.inherited-class.qtn"
+              "name": "punctuation.definition.parameters.begin.qtn"
             }
-          }
+          },
+          "endCaptures": {
+            "1": {
+              "name": "punctuation.definition.parameters.end.qtn"
+            }
+          },
+          "patterns": [
+            {
+              "include": "#types"
+            },
+            {
+              "include": "#comments"
+            }
+          ]
         },
         {
-          "match": "\\b(component|struct|enum|flags|union|event)\\s+([A-Za-z_]\\w*)(?:\\s*(:)\\s*([A-Za-z_]\\w*))?",
+          "name": "storage.modifier.qtn",
+          "match": "(?<![\\w@])\\b(singleton|abstract|table|public|internal|private)\\b(?=\\s+@?[A-Za-z_]\\w*)"
+        },
+        {
+          "match": "\\b(component|struct|enum|flags|union|event)\\s+(@?[A-Za-z_]\\w*)(?:\\s*(:)\\s*(@?[A-Za-z_]\\w*))?",
           "captures": {
             "1": {
               "name": "keyword.declaration.qtn"
@@ -283,7 +305,7 @@
           }
         },
         {
-          "match": "\\b(asset)\\s+([A-Za-z_]\\w*)",
+          "match": "\\b(asset)\\s+(@?[A-Za-z_]\\w*)",
           "captures": {
             "1": {
               "name": "keyword.declaration.qtn"
@@ -298,31 +320,7 @@
           "match": "\\b(input|global)\\b"
         },
         {
-          "begin": "\\b(signal)\\s+([A-Za-z_]\\w*)\\s*(\\()",
-          "end": "(\\))",
-          "beginCaptures": {
-            "1": {
-              "name": "keyword.declaration.qtn"
-            },
-            "2": {
-              "name": "entity.name.type.qtn"
-            },
-            "3": {
-              "name": "punctuation.definition.parameters.begin.qtn"
-            }
-          },
-          "endCaptures": {
-            "1": {
-              "name": "punctuation.definition.parameters.end.qtn"
-            }
-          },
-          "patterns": [
-            { "include": "#types" },
-            { "include": "#comments" }
-          ]
-        },
-        {
-          "match": "\\b(signal)\\s+([A-Za-z_]\\w*)",
+          "match": "\\b(signal)\\s+(@?[A-Za-z_]\\w*)",
           "captures": {
             "1": {
               "name": "keyword.declaration.qtn"
@@ -341,6 +339,15 @@
     "imports": {
       "patterns": [
         {
+          "match": "\\b(import)\\s+(table|singleton)\\s+(component)\\s+(@?[A-Za-z_][A-Za-z0-9_.]*)",
+          "captures": {
+            "1": { "name": "keyword.control.qtn" },
+            "2": { "name": "storage.modifier.qtn" },
+            "3": { "name": "keyword.declaration.qtn" },
+            "4": { "name": "entity.name.type.qtn" }
+          }
+        },
+        {
           "match": "\\b(import)\\s+(struct)\\s+([A-Za-z_][A-Za-z0-9_.]*)\\s*\\((\\d+)\\)",
           "captures": {
             "1": {
@@ -358,7 +365,7 @@
           }
         },
         {
-          "match": "\\b(import)\\s+(enum)\\s+([A-Za-z_][A-Za-z0-9_.]*)\\s*\\(([A-Za-z_]\\w*)\\)",
+          "match": "\\b(import)\\s+(enum)\\s+([A-Za-z_][A-Za-z0-9_.]*)\\s*\\((@?[A-Za-z_]\\w*)\\)",
           "captures": {
             "1": {
               "name": "keyword.control.qtn"
@@ -375,7 +382,7 @@
           }
         },
         {
-          "match": "\\b(import)\\s+(singleton)\\s+([A-Za-z_]\\w*)",
+          "match": "\\b(import)\\s+(singleton)\\s+(@?[A-Za-z_]\\w*)",
           "captures": {
             "1": {
               "name": "keyword.control.qtn"

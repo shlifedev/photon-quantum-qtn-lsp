@@ -104,6 +104,9 @@ export const QUANTUM_TYPES: BuiltinTypeInfo[] = [
   { name: 'NullableNonNegativeFP', category: 'quantum', csharpType: 'Quantum.NullableNonNegativeFP', descriptions: { en: 'Nullable non-negative fixed-point number', ko: 'Null 허용 음수 불가 고정소수점 수' } },
   { name: 'RNGSession', category: 'quantum', csharpType: 'Quantum.RNGSession', descriptions: { en: 'Deterministic random number generator session', ko: '결정론적 난수 생성기 세션' } },
   { name: 'FrameTimer', category: 'quantum', csharpType: 'Quantum.FrameTimer', descriptions: { en: 'Frame-based timer', ko: '프레임 기반 타이머' } },
+  { name: 'GameTimer', category: 'quantum', csharpType: 'Quantum.GameTimer', descriptions: { en: 'Game-time timer that follows Frame.GameTimeScale (Quantum 3.1)', ko: 'Frame.GameTimeScale에 따라 일시 정지하거나 느려지는 게임 시간 타이머 (Quantum 3.1)' } },
+  { name: 'CharacterJoint3D', category: 'quantum', csharpType: 'Quantum.Physics3D.CharacterJoint3D', descriptions: { en: '3D character joint (Quantum 3.1)', ko: '3D 캐릭터 관절 (Quantum 3.1)' } },
+  { name: 'EntityGroup', category: 'quantum', csharpType: 'Quantum.EntityGroup', descriptions: { en: 'Built-in component tying nested entity lifetimes to their compound prototype root (Quantum 3.1)', ko: '중첩 엔티티의 수명을 복합 프로토타입 루트에 연결하는 내장 컴포넌트 (Quantum 3.1)' } },
   { name: 'NavMeshPathfinder', category: 'quantum', csharpType: 'Quantum.NavMeshPathfinder', descriptions: { en: 'Built-in navmesh pathfinder component', ko: '내장 내비메시 패스파인더 컴포넌트' } },
   { name: 'NavMeshSteeringAgent', category: 'quantum', csharpType: 'Quantum.NavMeshSteeringAgent', descriptions: { en: 'Built-in navmesh steering agent component', ko: '내장 내비메시 조향 에이전트 컴포넌트' } },
   { name: 'NavMeshAvoidanceAgent', category: 'quantum', csharpType: 'Quantum.NavMeshAvoidanceAgent', descriptions: { en: 'Built-in navmesh avoidance agent component', ko: '내장 내비메시 회피 에이전트 컴포넌트' } },
@@ -162,6 +165,10 @@ export const DECLARATION_KEYWORDS: KeywordInfo[] = [
 
 // Modifier keywords
 export const MODIFIER_KEYWORDS: KeywordInfo[] = [
+  { name: 'table', category: 'modifier', descriptions: { en: 'Stores a component in ECS tables (Quantum 3.1)', ko: '컴포넌트를 ECS 테이블에 저장 (Quantum 3.1)' } },
+  { name: 'public', category: 'modifier', descriptions: { en: 'Public type or field access (default)', ko: '타입 또는 필드를 공개 (기본값)' } },
+  { name: 'internal', category: 'modifier', descriptions: { en: 'Limits type or field access to its assembly', ko: '타입 또는 필드 접근을 해당 어셈블리로 제한' } },
+  { name: 'private', category: 'modifier', descriptions: { en: 'Limits field access to its declaring type', ko: '필드 접근을 선언 타입으로 제한' } },
   { name: 'singleton', category: 'modifier', descriptions: { en: 'Makes a component singleton (one instance per frame)', ko: '컴포넌트를 싱글톤으로 지정 (프레임당 하나의 인스턴스)' } },
   { name: 'abstract', category: 'modifier', descriptions: { en: 'Makes an event abstract (must be inherited)', ko: '이벤트를 추상으로 지정 (상속 필수)' } },
 ];
@@ -180,6 +187,10 @@ export const CONTROL_KEYWORDS: KeywordInfo[] = [
 
 // Directive keywords
 export const DIRECTIVE_KEYWORDS: KeywordInfo[] = [
+  { name: '#ifdef', category: 'directive', descriptions: { en: 'Compiles the following branch when the build symbol is defined (Quantum 3.1)', ko: '빌드 심볼이 정의되었을 때 다음 분기를 컴파일 (Quantum 3.1)' } },
+  { name: '#ifndef', category: 'directive', descriptions: { en: 'Compiles the following branch when the build symbol is not defined (Quantum 3.1)', ko: '빌드 심볼이 정의되지 않았을 때 다음 분기를 컴파일 (Quantum 3.1)' } },
+  { name: '#else', category: 'directive', descriptions: { en: 'Starts the alternative conditional branch', ko: '조건부 컴파일의 대체 분기 시작' } },
+  { name: '#endif', category: 'directive', descriptions: { en: 'Ends a conditional compilation block', ko: '조건부 컴파일 블록 종료' } },
   { name: '#pragma', category: 'directive', descriptions: { en: 'Preprocessor pragma directive (e.g., #pragma max_players 16)', ko: '전처리기 pragma 지시문 (예: #pragma max_players 16)' } },
   { name: '#define', category: 'directive', descriptions: { en: 'Preprocessor constant definition (e.g., #define MY_CONST 42)', ko: '전처리기 상수 정의 (예: #define MY_CONST 42)' } },
 ];
@@ -199,6 +210,8 @@ export const KEYWORD_MAP: Map<string, KeywordInfo> = new Map(
 
 // Known attributes for autocomplete and hover
 export const ATTRIBUTES: AttributeInfo[] = [
+  { name: 'UnityNavMeshArea', descriptions: { en: 'Shows the Unity NavMesh area selector', ko: 'Unity 내비메시 영역 선택기 표시' } },
+  { name: 'CodeGen', params: ['options'], descriptions: { en: 'Controls code generation, including NoMonoBehaviour and PartialMonoBehaviour (Quantum 3.1). Not valid on signals.', ko: 'NoMonoBehaviour, PartialMonoBehaviour 등 코드 생성 옵션 지정 (Quantum 3.1). 시그널에는 사용할 수 없습니다.' } },
   { name: 'Header', params: ['text'], descriptions: { en: 'Displays a header label in the Unity inspector', ko: 'Unity 인스펙터에 헤더 레이블을 표시' } },
   { name: 'Tooltip', params: ['text'], descriptions: { en: 'Shows a tooltip when hovering in the Unity inspector', ko: 'Unity 인스펙터에서 마우스를 올리면 툴팁을 표시' } },
   { name: 'DrawIf', params: ['field', 'value', 'comparison', 'mode'], descriptions: { en: 'Conditionally shows/hides field in inspector', ko: '인스펙터에서 조건부로 필드를 표시/숨김' } },
@@ -231,13 +244,15 @@ export const TOP_LEVEL_KEYWORDS: string[] = [
   'component', 'struct', 'enum', 'flags', 'union', 'event', 'signal',
   'input', 'global', 'asset', 'import', 'using', 'singleton', 'abstract',
   'synced', 'local', 'remote', 'client', 'server',
-  '#pragma', '#define',
+  '#pragma', '#define', '#ifdef', '#ifndef', '#else', '#endif',
+  'table', 'public', 'internal',
 ];
 
 // Field modifier keywords — valid before a type in field declarations
 export const FIELD_MODIFIER_KEYWORDS: string[] = [
+  'public', 'internal', 'private',
   'synced', 'local', 'remote', 'nothashed', 'client', 'server',
 ];
 
 // Import sub-keywords
-export const IMPORT_SUB_KEYWORDS: string[] = ['struct', 'enum', 'component', 'singleton'];
+export const IMPORT_SUB_KEYWORDS: string[] = ['struct', 'enum', 'component', 'singleton', 'table'];

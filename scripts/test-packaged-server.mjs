@@ -120,6 +120,32 @@ async function smoke(node, server, installation, mode) {
     const normalizeDrive = (value) => value.replace(/^file:\/\/\/([A-Z]):/, (_, drive) => `file:///${drive.toLowerCase()}:`);
     assert.equal(normalizeDrive(location.uri), normalizeDrive(uri));
     assert.equal(location.range.start.line, 0);
+    const quantum31Uri = pathToFileURL(path.join(installation, 'quantum31.qtn')).href;
+    const quantum31 = [
+      '#pragma module Combat',
+      'internal struct Damage { FP Amount; }',
+      'table component Health {',
+      '#ifdef SHIELD',
+      '  private GameTimer Cooldown;',
+      '#else',
+      '  public FP Shield;',
+      '#endif',
+      '  Damage Last;',
+      '}',
+      'signal struct OnDamage(Damage value);',
+    ].join('\n');
+    await connection.sendNotification('textDocument/didOpen', { textDocument: { uri: quantum31Uri, languageId: 'qtn', version: 1, text: quantum31 } });
+    const symbols31 = await request('textDocument/documentSymbol', { textDocument: { uri: quantum31Uri } });
+    assert.deepEqual(symbols31.find(symbol => symbol.name === 'Health')?.children.map(field => field.name), ['Cooldown', 'Shield', 'Last']);
+    assert.ok(symbols31.some(symbol => symbol.name === 'OnDamage'), 'signal struct must retain its signal name');
+    const completion31 = await request('textDocument/completion', { textDocument: { uri: quantum31Uri }, position: { line: 4, character: 2 } });
+    const labels31 = (Array.isArray(completion31) ? completion31 : completion31.items).map(item => item.label);
+    for (const label of ['GameTimer', 'CharacterJoint3D', 'EntityGroup']) assert.ok(labels31.includes(label), `Missing Quantum 3.1 type ${label}`);
+    const hover31 = await request('textDocument/hover', { textDocument: { uri: quantum31Uri }, position: { line: 4, character: 12 } });
+    assert.ok(JSON.stringify(hover31).includes('Quantum.GameTimer'));
+    const definition31 = await request('textDocument/definition', { textDocument: { uri: quantum31Uri }, position: { line: 10, character: 24 } });
+    const location31 = Array.isArray(definition31) ? definition31[0] : definition31;
+    assert.equal(location31?.range.start.line, 1, 'signal struct parameter resolves its declared type');
     await request('shutdown', null);
     await connection.sendNotification('exit');
     assert.equal(await timeout(exited, 'clean server exit'), 0);

@@ -7,15 +7,7 @@ import {
   SemanticTokensBuilder,
 } from 'vscode-languageserver';
 import { SymbolKind } from 'vscode-languageserver';
-import {
-  TypeReference,
-  Definition,
-  TypeDefinition,
-  EventDefinition,
-  SignalDefinition,
-  InputDefinition,
-  GlobalDefinition,
-} from './ast.js';
+import { collectTypeReferences, EventDefinition } from './ast.js';
 import { ProjectModel } from './project-model.js';
 import { SymbolInfo } from './symbol-table.js';
 
@@ -47,66 +39,6 @@ function symbolKindToTokenType(kind: SymbolKind): number {
     default:
       return 0; // type (fallback)
   }
-}
-
-// Collect all type references from a definition, including nested generic args
-function collectTypeReferences(def: Definition): TypeReference[] {
-  const refs: TypeReference[] = [];
-
-  function addTypeRef(typeRef: TypeReference): void {
-    refs.push(typeRef);
-    // Recurse into generic args (e.g., list<CharacterState> → CharacterState)
-    for (const arg of typeRef.genericArgs) {
-      if ('name' in arg) {
-        addTypeRef(arg);
-      }
-    }
-  }
-
-  switch (def.kind) {
-    case 'component':
-    case 'struct':
-    case 'union':
-    case 'asset':
-    case 'flags':
-    case 'enum': {
-      const typeDef = def as TypeDefinition;
-      for (const field of typeDef.fields) {
-        addTypeRef(field.typeRef);
-      }
-      break;
-    }
-    case 'event': {
-      const eventDef = def as EventDefinition;
-      for (const field of eventDef.fields) {
-        addTypeRef(field.typeRef);
-      }
-      break;
-    }
-    case 'signal': {
-      const signalDef = def as SignalDefinition;
-      for (const param of signalDef.parameters) {
-        addTypeRef(param.typeRef);
-      }
-      break;
-    }
-    case 'input': {
-      const inputDef = def as InputDefinition;
-      for (const field of inputDef.fields) {
-        addTypeRef(field.typeRef);
-      }
-      break;
-    }
-    case 'global': {
-      const globalDef = def as GlobalDefinition;
-      for (const field of globalDef.fields) {
-        addTypeRef(field.typeRef);
-      }
-      break;
-    }
-  }
-
-  return refs;
 }
 
 // Token data: line, char, length, tokenType, tokenModifiers

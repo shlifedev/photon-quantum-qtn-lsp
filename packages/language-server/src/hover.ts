@@ -8,6 +8,7 @@ import { TextDocuments } from 'vscode-languageserver';
 import { TextDocument } from 'vscode-languageserver-textdocument';
 import { ProjectModel } from './project-model.js';
 import { BUILTIN_TYPE_MAP, KEYWORD_MAP, ATTRIBUTE_MAP, BuiltinTypeInfo, KeywordInfo, AttributeInfo, getDescription } from './builtins.js';
+import { collectTypeReferences, Position, SourceRange } from './ast.js';
 import { getLocale } from './locale.js';
 import { getIdentifierAtPosition } from './text-navigation.js';
 
@@ -16,10 +17,10 @@ import { getIdentifierAtPosition } from './text-navigation.js';
  * Returns documentation for the symbol under the cursor.
  *
  * Lookup order:
- * 1. Keywords (component, struct, etc.)
- * 2. Built-in types (int, FP, list, etc.)
- * 3. Attributes (Header, Tooltip, etc.)
- * 4. User-defined types (from symbol table)
+ * 1. User symbols at parsed declaration and type-reference positions
+ * 2. Keywords and built-in types
+ * 3. Attributes
+ * 4. Other user symbols
  *
  * @param params - LSP hover request parameters (contains position)
  * @param projectModel - Project model with symbol table
@@ -43,6 +44,17 @@ export function handleHover(
     return null;
   }
 
+  const symbolInfo = projectModel.getSymbolTable().lookup(word);
+  if (symbolInfo && symbolInfo.source !== 'builtin') {
+    const declarations = symbolInfo.declarations ?? [symbolInfo.location];
+    const isDeclaration = declarations.some(location => location.uri === params.textDocument.uri &&
+      containsPosition(location.range, params.position));
+    const isTypeReference = projectModel.getDocument(params.textDocument.uri)?.definitions.some(definition =>
+      collectTypeReferences(definition).some(reference => reference.name === word &&
+        containsPosition(reference.nameRange, params.position)));
+    if (isDeclaration || isTypeReference) return createUserDefinedHover(symbolInfo);
+  }
+
   // 1. Check if it's a keyword
   const keywordInfo = KEYWORD_MAP.get(word);
   if (keywordInfo) {
@@ -63,8 +75,6 @@ export function handleHover(
   }
 
   // 4. Check if it's a user-defined symbol
-  const symbolTable = projectModel.getSymbolTable();
-  const symbolInfo = symbolTable.lookup(word);
   if (symbolInfo) {
     return createUserDefinedHover(symbolInfo);
   }
@@ -217,4 +227,11 @@ function declarationFilename(uri: string): string {
   } catch {
     return uri.split('/').pop() || uri;
   }
+}
+
+function containsPosition(range: SourceRange, position: Position): boolean {
+  return (position.line > range.start.line ||
+    (position.line === range.start.line && position.character >= range.start.character)) &&
+    (position.line < range.end.line ||
+      (position.line === range.end.line && position.character < range.end.character));
 }

@@ -4,16 +4,16 @@
 
 ## TextMate 스코프 매핑
 
-문법 작성 시 아래 스코프 매핑을 반드시 따른다. 전체 DSL 레퍼런스는 `docs/DSL.md` 참고.
+문법 작성 시 아래 스코프 매핑을 반드시 따른다. 전체 DSL 레퍼런스는 `docs/DSL.md`, 3.1 변경과 검증 범위는 [Quantum 3.1 호환성 검토](QUANTUM_3_1_COMPATIBILITY.md) 참고.
 
 ### 키워드
 
 | 분류 | 스코프 | 키워드 |
 |------|--------|--------|
 | 선언 | `keyword.declaration.qtn` | `component` `struct` `input` `event` `signal` `global` `enum` `flags` `union` `asset` |
-| 수식어 | `storage.modifier.qtn` | `singleton` `abstract` |
+| 수식어 | `storage.modifier.qtn` | `singleton` `abstract` `table` `public` `internal` `private` |
 | 제어 | `keyword.control.qtn` | `import` `using` `synced` `local` `remote` `nothashed` `client` `server` |
-| 전처리기 | `keyword.control.directive.qtn` | `#pragma` `#define` |
+| 전처리기 | `keyword.control.directive.qtn` | `#pragma` `#define` `#ifdef` `#ifndef` `#else` `#endif` |
 
 ### 타입
 

@@ -1,0 +1,64 @@
+// SYNTAX TEST "source.qtn" "Quantum 3.1 syntax"
+
+table component Health {
+// <- storage.modifier.qtn
+//    ^ keyword.declaration.qtn
+  private GameTimer Cooldown;
+//^ storage.modifier.qtn
+//        ^ support.type.qtn
+}
+
+internal struct Stats {
+// <- storage.modifier.qtn
+  public FP Value;
+//^ storage.modifier.qtn
+}
+
+signal struct OnDamage(Stats value);
+// <- keyword.declaration.qtn
+//     ^ keyword.declaration.qtn
+//            ^ entity.name.type.qtn
+
+#ifdef FEATURE
+// <- keyword.control.directive.qtn
+#ifndef SERVER
+// <- keyword.control.directive.qtn
+#else
+// <- keyword.control.directive.qtn
+#endif
+// <- keyword.control.directive.qtn
+#endif
+// <- keyword.control.directive.qtn
+
+component Escaped {
+  FP @table;
+//    ^ - storage.modifier.qtn
+  FP @public;
+//    ^ - storage.modifier.qtn
+}
+
+import table component External;
+// <- keyword.control.qtn
+//     ^ storage.modifier.qtn
+//           ^ keyword.declaration.qtn
+//                     ^ entity.name.type.qtn
+
+component Inline { #ifdef FEATURE GameTimer Timer; #endif }
+//                 ^ keyword.control.directive.qtn
+//                                ^ support.type.qtn
+
+component Types {
+  CharacterJoint3D Joint;
+//^ support.type.qtn
+  EntityGroup Group;
+//^ support.type.qtn
+}
+
+table component @table {
+//    ^ keyword.declaration.qtn
+//              ^ entity.name.type.qtn
+  FP public;
+//   ^ - storage.modifier.qtn
+  FP private;
+//   ^ - storage.modifier.qtn
+}
