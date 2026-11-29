@@ -3,6 +3,7 @@ import { handleDefinition } from '../definition.js';
 import { handleHover } from '../hover.js';
 import { handleWorkspaceSymbol } from '../symbols.js';
 import { setupDocument } from './helpers.js';
+import { ProjectModel } from '../project-model.js';
 
 function setup(reverse = false) {
   const fixture = setupDocument('component UsesPlayer { Player Value; }', 'file:///project/use.qtn');
@@ -61,5 +62,20 @@ describe('Declarations split across files', () => {
     projectModel.updateDocument('file:///project/b.qtn', 'input { FPVector2 Move; } global { int Score; }');
     expect(projectModel.getSymbolTable().lookup('input')?.children.map(s => s.name)).toEqual(['Jump', 'Move']);
     expect(projectModel.getSymbolTable().lookup('global')?.children.map(s => s.name)).toEqual(['Timer', 'Score']);
+  });
+
+  it.each([
+    { first: 'struct Shared { FP First; }', second: 'struct Shared { FP Second; }', conflict: 'signal Shared(FP Argument);', children: ['First', 'Second'] },
+    { first: 'struct Shared { FP First; }', second: 'struct Shared { FP Second; }', conflict: 'union Shared { FP Unrelated; }', children: ['First', 'Second'] },
+    { first: 'signal Shared(FP First);', second: 'signal Shared(FP Second);', conflict: 'struct Shared { FP Unrelated; }', children: ['First'] },
+  ])('keeps canonical members when declaration kinds conflict: $conflict', ({ first, second, conflict, children }) => {
+    const parts = [first, second, conflict];
+    const uris = ['file:///project/a.qtn', 'file:///project/b.qtn', 'file:///project/c.qtn'];
+    for (const order of [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]]) {
+      const model = new ProjectModel();
+      for (const index of order) model.updateDocument(uris[index], parts[index]);
+      expect(model.getSymbolTable().lookup('Shared')?.children.map(child => child.name)).toEqual(children);
+      expect(model.findDefinitions('Shared').map(location => location.uri)).toEqual(uris);
+    }
   });
 });

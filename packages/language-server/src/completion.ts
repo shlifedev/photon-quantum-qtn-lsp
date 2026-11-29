@@ -4,9 +4,7 @@ import {
   CompletionItemKind,
   CompletionParams,
   SymbolKind,
-  TextDocuments,
 } from 'vscode-languageserver';
-import { TextDocument } from 'vscode-languageserver-textdocument';
 import { ProjectModel } from './project-model.js';
 import {
   TOP_LEVEL_KEYWORDS,
@@ -23,6 +21,9 @@ import {
 } from './builtins.js';
 import { getLocale } from './locale.js';
 import { getCodeContext } from './text-navigation.js';
+import { DocumentLookup } from './document-lookup.js';
+import { QtnToken, TokenType } from './lexer.js';
+import { Definition, Position } from './ast.js';
 
 // Completion context types
 type CompletionContext =
@@ -50,7 +51,7 @@ const enumBaseCompletionCache = new Map<Locale, CompletionItem[]>();
 export function handleCompletion(
   params: CompletionParams,
   projectModel: ProjectModel,
-  documents: TextDocuments<TextDocument>
+  documents: DocumentLookup
 ): CompletionItem[] {
   const document = documents.get(params.textDocument.uri);
   if (!document) {
@@ -66,7 +67,7 @@ export function handleCompletion(
   }
 
   // Detect completion context
-  const context = detectContext(contextText.code);
+  const context = detectContext(contextText.code, contextText.tokens, projectModel.getDocument(document.uri)?.definitions ?? []);
 
   // Generate completions based on context
   switch (context) {
@@ -95,31 +96,54 @@ export function handleCompletion(
   }
 }
 
-/** Analyze code with comments and strings masked by the shared lexical scan. */
-function detectContext(code: string): CompletionContext {
+const CONTEXT_DELIMITERS = new Set(['{', '}', '[', ']', '(', ')', '<', '>', ';', ',']);
+
+/** Use parsed declarations for block kinds and lexical nesting for incomplete arguments. */
+function detectContext(code: string, tokens: readonly QtnToken[], definitions: readonly Definition[]): CompletionContext {
+  const declarationStarts = new Map(definitions.map(definition => [positionKey(definition.range.start), definition.kind]));
   const lineStart = Math.max(code.lastIndexOf('\n'), code.lastIndexOf('\r'));
   const line = code.slice(lineStart + 1);
 
   if (/^\s*#pragma\s+\w*$/.test(line)) return 'pragma';
   if (/^\s*#(?:pragma|define)\s/.test(line) || /^\s*#(?:ifdef|ifndef)(?:[ \t]+[\w@]*)?[ \t]*$/.test(line)) return 'noSuggestions';
-  code = code.replace(/#(?:ifdef|ifndef)[ \t]+[\w@]+|#(?:else|endif)\b|^[ \t]*#(?:pragma|define)[^\r\n]*/gm, '');
-
-  const blocks: string[] = [];
+  const blocks: CompletionContext[] = [];
+  let pendingBlock: CompletionContext | undefined;
   const argumentsStack: { close: string; context: CompletionContext }[] = [];
   let previous = '';
   let beforePrevious = '';
   let thirdPrevious = '';
-  for (const token of code.match(/[A-Za-z_@][A-Za-z0-9_@]*|[{}\[\]()<>;,]/g) ?? []) {
+  for (let index = 0; index < tokens.length; index++) {
+    const current = tokens[index];
+    const token = current.value;
+    if (current.type !== TokenType.identifier && current.type !== TokenType.keyword && current.type !== TokenType.punctuation) continue;
+    if (token === '#pragma' || token === '#define') {
+      while (tokens[index + 1]?.range.start.line === current.range.start.line) index++;
+      continue;
+    }
+    if (token === '#ifdef' || token === '#ifndef') {
+      if (tokens[index + 1]?.range.start.line === current.range.start.line) index++;
+      continue;
+    }
+    if (token === '#else' || token === '#endif') continue;
+    if (current.type !== TokenType.identifier && current.type !== TokenType.keyword && !CONTEXT_DELIMITERS.has(token)) continue;
+
+    const declarationKind = declarationStarts.get(positionKey(current.range.start));
+    if (declarationKind) {
+      pendingBlock = declarationKind === 'input' ? 'inputBlock' : 'fieldType';
+    }
     switch (token) {
       case '{':
-        blocks.push(previous);
+        blocks.push(pendingBlock ?? 'fieldType');
+        pendingBlock = undefined;
         argumentsStack.length = 0;
         break;
       case '}':
         blocks.pop();
+        pendingBlock = undefined;
         argumentsStack.length = 0;
         break;
       case ';':
+        pendingBlock = undefined;
         argumentsStack.length = 0;
         break;
       case '[':
@@ -157,8 +181,12 @@ function detectContext(code: string): CompletionContext {
   if (/^\s*import\s+(?:table|singleton)\s+\w*$/.test(line)) return 'importComponent';
   if (/^\s*import\s+\w*$/.test(line)) return 'import';
   if (/^\s*(?:(?:public|internal)\s+)*(enum|flags)\s+[\w@]+\s*:\s*\w*$/.test(line)) return 'enumBase';
-  if (blocks[blocks.length - 1] === 'input') return 'inputBlock';
+  if (blocks[blocks.length - 1] === 'inputBlock') return 'inputBlock';
   return blocks.length > 0 ? 'fieldType' : 'topLevel';
+}
+
+function positionKey(position: Position): string {
+  return `${position.line}:${position.character}`;
 }
 
 /**

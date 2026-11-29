@@ -31,7 +31,7 @@ npm run test:package -- vs path/to/QtnLSP-vs.vsix
 npm run test:package -- jetbrains path/to/QtnLSP-jetbrains.zip
 ```
 
-All three package checks compare the shipped grammar with the shared source, allowing for Windows line endings. The VSCode check also validates the client/server bundles and manifest entry point, then runs the extracted server using the test host’s Node. It does not run the VSCode extension host. Rider/Visual Studio checks use their bundled runtimes.
+All three package checks compare the shipped grammar with the shared source, allowing for Windows line endings. The VSCode and Visual Studio checks also compare `language-configuration.json` with its shared source. The VSCode check validates the client/server bundles and manifest entry point, then runs the extracted server using the test host’s Node. It does not run the VSCode extension host. Rider/Visual Studio checks use their bundled runtimes.
 
 Package tests unpack the actual artifact into a path containing spaces and Korean characters. They verify all required runtimes and notices, reject unexpected runtime payloads, and launch the current platform's packaged executable and server. LSP initialization, completion, hover, definition, and clean shutdown are tested with both an empty PATH and a broken Node on PATH. They do not uninstall or alter the host's Node installation. `--inspect-only` checks packaging without claiming executable verification.
 
@@ -47,6 +47,8 @@ Before releasing, also install the actual packages into disposable IDE profiles 
 ## Runtime updates
 
 Update the version, archive names, and all six checksums together from the official Node release's `SHASUMS256.txt`. Update CI/Docker and versioned documentation in the same change, rebuild both packages, and rerun the full platform matrix. A matching cached download is always rehashed before extraction. Do not use a moving `latest` URL in builds.
+
+`npm run test:tools` checks that the runtime manifest, Rider launcher allowlist, and native CI matrix cover the same platforms. If the supported platforms change, update all three before packaging.
 
 Node 22 was chosen to retain compatibility with older macOS versions used by existing Rider installations. Plan its replacement before its support ends on 2027-04-30, checking OS requirements before switching release lines. Runtime updates are delivered through normal extension updates.
 

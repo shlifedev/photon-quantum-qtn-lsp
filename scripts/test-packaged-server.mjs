@@ -61,8 +61,10 @@ export async function unpackPackage(archive, kind, destination) {
     vs: 'Grammars/qtn.tmLanguage.json',
     jetbrains: 'bundles/qtn.tmbundle/Syntaxes/qtn.tmLanguage.json',
   }[kind];
-  const clientFiles = kind === 'vscode' ? ['dist/extension.js', 'package.json', 'language-configuration.json'] : [];
-  for (const relative of [grammarPath, ...clientFiles]) {
+  const sharedAssets = [[grammarPath, 'syntaxes/qtn.tmLanguage.json', 'grammar']];
+  if (kind !== 'jetbrains') sharedAssets.push(['language-configuration.json', 'language-configuration.json', 'language configuration']);
+  const clientFiles = kind === 'vscode' ? ['dist/extension.js', 'package.json'] : [];
+  for (const relative of [...sharedAssets.map(([relative]) => relative), ...clientFiles]) {
     const member = `${prefix}${relative}`;
     assert.ok(entries.includes(member), `Missing ${kind} package file: ${member}`);
     members.push(member);
@@ -90,9 +92,11 @@ export async function unpackPackage(archive, kind, destination) {
     assert.ok(metadata.contributes?.grammars?.some(grammar => grammar.language === 'qtn' &&
       grammar.path === './syntaxes/qtn.tmLanguage.json'), 'VSCode manifest must register the packaged QTN grammar');
   }
-  const packagedGrammar = await fs.readFile(path.join(destination, grammarPath), 'utf8');
-  const sharedGrammar = await fs.readFile(path.join(root, 'packages/shared/syntaxes/qtn.tmLanguage.json'), 'utf8');
-  assert.ok(packagedGrammar.replace(/\r\n/g, '\n') === sharedGrammar.replace(/\r\n/g, '\n'), 'Packaged grammar is stale');
+  for (const [relative, source, label] of sharedAssets) {
+    const packaged = await fs.readFile(path.join(destination, relative), 'utf8');
+    const shared = await fs.readFile(path.join(root, 'packages/shared', source), 'utf8');
+    assert.equal(packaged.replace(/\r\n/g, '\n'), shared.replace(/\r\n/g, '\n'), `Packaged ${label} is stale`);
+  }
   return path.join(destination, servers[0].slice(prefix.length));
 }
 

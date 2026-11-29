@@ -69,12 +69,12 @@ Rider 전용 플러그인입니다. IntelliJ IDEA는 지원 대상으로 선언�
 Docker 데몬이 실행 중이어야 합니다. VSCode·Rider 빌드에는 호스트의 Node.js나 JDK가 필요하지 않습니다. 아래 명령은 저장소 루트에서 실행합니다. 스크립트가 Bash 문법을 사용하므로 `bash`로 실행하세요.
 
 ```bash
-bash scripts/build.sh sync            # 세 IDE 문법 동기화
+bash scripts/build.sh sync            # 문법·언어 설정 동기화
 bash scripts/build.sh test            # 서버·프로토콜·문법·런타임 테스트
 bash scripts/build.sh vscode          # dist/vscode/*.vsix
 bash scripts/build.sh vscode-install  # 빌드 후 로컬 VSCode에 설치
 bash scripts/build.sh jetbrains       # dist/jetbrains/*.zip
-bash scripts/build.sh all             # 동기화 + 테스트 + VSCode·Rider 빌드
+bash scripts/build.sh all             # 전체 검증 + VSCode·Rider 빌드·패키지 검사
 ```
 
 `all`에는 Visual Studio 빌드가 포함되지 않습니다. Windows에서 Node.js 22.23.3와 .NET 8 SDK를 준비한 뒤 별도로 실행합니다.

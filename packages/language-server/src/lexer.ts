@@ -20,6 +20,13 @@ export interface QtnToken {
   range: SourceRange;
 }
 
+export interface LexicalRegion {
+  kind: 'lineComment' | 'blockComment' | 'string';
+  start: number;
+  end: number;
+  terminated: boolean;
+}
+
 // Keyword mapping (from reference Lexer.cs)
 // (diagnostics에서 "keyword가 타입 위치에 온 경우"를 미지 타입으로 오인하지 않도록 export)
 export const KEYWORDS = new Set([
@@ -50,6 +57,7 @@ class Lexer {
   private character: number;
   private tokens: QtnToken[];
   errors: ParseError[];
+  regions: LexicalRegion[] = [];
 
   constructor(text: string) {
     this.text = text;
@@ -110,6 +118,7 @@ class Lexer {
 
   // Skip single-line comment: // ...
   private skipLineComment(): void {
+    const start = this.pos;
     // Skip //
     this.advance();
     this.advance();
@@ -122,11 +131,13 @@ class Lexer {
       }
       this.advance();
     }
+    this.regions.push({ kind: 'lineComment', start, end: this.pos, terminated: this.pos < this.text.length });
   }
 
   // Skip multi-line comment: /* ... */
   private skipBlockComment(): void {
     const start = this.currentPosition();
+    const startOffset = this.pos;
 
     // Skip /*
     this.advance();
@@ -138,10 +149,13 @@ class Lexer {
       if (ch === '*' && this.peek() === '/') {
         this.advance(); // skip *
         this.advance(); // skip /
+        this.regions.push({ kind: 'blockComment', start: startOffset, end: this.pos, terminated: true });
         return;
       }
       this.advance();
     }
+
+    this.regions.push({ kind: 'blockComment', start: startOffset, end: this.pos, terminated: false });
 
     // EOF에 도달했는데 */가 없으면 파일 나머지를 통째로 삼킨 것 — 진단으로 알린다
     this.errors.push({
@@ -153,6 +167,8 @@ class Lexer {
   // Read string literal: "..."
   private readString(): QtnToken {
     const start = this.currentPosition();
+    const startOffset = this.pos;
+    let terminated = false;
     let value = '';
 
     // Skip opening quote
@@ -164,6 +180,7 @@ class Lexer {
       if (ch === '"') {
         // End of string
         this.advance();
+        terminated = true;
         break;
       } else if (ch === '\\') {
         // Escape sequence
@@ -196,6 +213,7 @@ class Lexer {
     }
 
     const end = this.currentPosition();
+    this.regions.push({ kind: 'string', start: startOffset, end: this.pos, terminated });
     return {
       type: TokenType.string,
       value,
@@ -426,4 +444,11 @@ export function tokenizeWithErrors(text: string): { tokens: QtnToken[]; errors: 
   const lexer = new Lexer(text);
   const tokens = lexer.tokenize();
   return { tokens, errors: lexer.errors };
+}
+
+/** Scan code and retain non-code regions for cursor-sensitive editor features. */
+export function scanCode(text: string): { tokens: QtnToken[]; regions: LexicalRegion[] } {
+  const lexer = new Lexer(text);
+  const tokens = lexer.tokenize();
+  return { tokens, regions: lexer.regions };
 }

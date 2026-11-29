@@ -2,6 +2,26 @@
 
 Changes apply to VSCode, JetBrains Rider, and Visual Studio 2022 unless an IDE is named.
 
+## [1.1.35] - 2026-11-29
+
+### Fixed
+
+- Keep fields from matching partial declarations when another declaration uses the same name with a different kind. Results no longer depend on file indexing order.
+- Preserve unfinished numeric values while editing without showing `NaN` in symbols and type descriptions, and retain the following declaration.
+- Resolve hover and definition links consistently for event parents and type references, including escaped names and the end of a name. Field names that match a type no longer navigate to that unrelated type.
+- Restrict input-only completion suggestions to input blocks, and describe signal arguments as parameters in hover text.
+
+### Changed
+
+- Keep VSCode and Visual Studio bracket, comment, and folding settings in one shared source. Package checks now reject stale or missing copies.
+- Use the same full verification command for local and Docker builds, and check the exact VSCode and Rider archives produced by the combined Docker build.
+
+### Compatibility notes
+
+- Conditional branches are both indexed; Unity build symbols do not select an active branch. Quantum CodeGen remains responsible for compiler diagnostics and generated C# code.
+- Ordinary signals with `ref` parameters retain the known [parsing limitation](https://github.com/shlifedev/photon-quantum-qtn-lsp/issues/29).
+- VSCode 1.82+, Rider 2024.3+, and Visual Studio 2022 remain supported. Rider and Visual Studio include a private Node.js runtime.
+
 ## [1.1.34] - 2026-11-29
 
 ### Added

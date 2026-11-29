@@ -25,18 +25,20 @@ import { handleSemanticTokensFull, tokenTypes, tokenModifiers } from './semantic
 import { setLocale } from './locale.js';
 import { shouldSkipDirectory, isWorkspaceSource } from './workspace-index.js';
 import { normalizeUri } from './uri-utils.js';
+import { createDocumentLookup } from './document-lookup.js';
 
 // Create the transport selected by the client (--stdio for packaged extensions).
 const connection = createConnection(ProposedFeatures.all);
 
 // Create text document manager
 const documents = new TextDocuments(TextDocument);
+const openDocuments = createDocumentLookup(documents);
 
 // Create project model to manage .qtn files and symbols
 const projectModel = new ProjectModel();
 const fileLoader = new ProjectFileLoader(
   projectModel,
-  uri => findOpenDocument(uri)?.getText(),
+  uri => openDocuments.get(uri)?.getText(),
   message => connection.console.warn(message),
 );
 let workspaceRoots: string[] = [];
@@ -131,7 +133,7 @@ connection.onDidChangeWatchedFiles((params) => {
         break;
       case FileChangeType.Created:
       case FileChangeType.Changed:
-        if (!findOpenDocument(change.uri)) {
+        if (!openDocuments.get(change.uri)) {
           void fileLoader.load(change.uri);
         }
         break;
@@ -173,17 +175,6 @@ async function indexWorkspaceFiles(roots: readonly string[]): Promise<void> {
       connection.console.warn(`Failed to index QTN workspace '${root}': ${formatError(error)}`);
     }
   }
-}
-
-// TextDocuments는 클라이언트가 보낸 URI를 그대로 키로 쓰므로, 인덱서가 만든
-// URI(pathToFileURL 형식)로 조회하면 인코딩 차이 때문에 열린 문서를 놓칠 수 있다
-function findOpenDocument(uri: string): TextDocument | undefined {
-  const direct = documents.get(uri);
-  if (direct) {
-    return direct;
-  }
-  const normalized = normalizeUri(uri);
-  return documents.all().find((doc) => normalizeUri(doc.uri) === normalized);
 }
 
 async function findQtnFiles(root: string): Promise<string[]> {
@@ -239,19 +230,19 @@ function formatError(error: unknown): string {
 // Completion handler
 // Provides: keywords, types, fields, built-ins
 connection.onCompletion((params) => {
-  return handleCompletion(params, projectModel, documents);
+  return handleCompletion(params, projectModel, openDocuments);
 });
 
 // Go to Definition handler
 // Navigate to symbol definitions
 connection.onDefinition((params) => {
-  return handleDefinition(params, projectModel, documents);
+  return handleDefinition(params, projectModel, openDocuments);
 });
 
 // Hover handler
 // Shows type info and documentation
 connection.onHover((params) => {
-  return handleHover(params, projectModel, documents);
+  return handleHover(params, projectModel, openDocuments);
 });
 
 // Document Symbols handler

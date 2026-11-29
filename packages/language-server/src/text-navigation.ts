@@ -1,12 +1,19 @@
 import { Position } from 'vscode-languageserver';
 import { TextDocument } from 'vscode-languageserver-textdocument';
-import { type QtnToken, tokenize, TokenType } from './lexer.js';
+import { type QtnToken, scanCode, tokenize, TokenType } from './lexer.js';
+import { SourceRange } from './ast.js';
 
 function isName(token: QtnToken | undefined): boolean {
   return token?.type === TokenType.identifier || token?.type === TokenType.keyword;
 }
 
-export function getIdentifierAtPosition(document: TextDocument, position: Position): string | null {
+export interface NameSelection {
+  name: string;
+  nameRange: SourceRange;
+  tokenRange: SourceRange;
+}
+
+export function getNameAtPosition(document: TextDocument, position: Position): NameSelection | null {
   const tokens = tokenize(document.getText());
   const index = tokens.findIndex(token => isName(token) && token.range.start.line === position.line &&
     token.range.start.character <= position.character && position.character <= token.range.end.character);
@@ -17,45 +24,31 @@ export function getIdentifierAtPosition(document: TextDocument, position: Positi
   let last = index;
   while (isDot(tokens[first - 1]) && isName(tokens[first - 2])) first -= 2;
   while (isDot(tokens[last + 1]) && isName(tokens[last + 2])) last += 2;
-  return tokens.slice(first, last + 1).map(token => token.value).join('');
+  return {
+    name: tokens.slice(first, last + 1).map(token => token.value).join(''),
+    nameRange: { start: tokens[first].range.start, end: tokens[last].range.end },
+    tokenRange: tokens[index].range,
+  };
 }
 
 /** Mask comments/strings while preserving UTF-16 offsets and line endings. */
 export function getCodeContext(text: string, offset: number): {
   code: string;
+  tokens: QtnToken[];
   inCommentOrString: boolean;
 } {
-  const chars = text.slice(0, offset).split('');
-  let state: 'code' | 'string' | 'lineComment' | 'blockComment' = 'code';
-  const mask = (index: number) => {
-    if (chars[index] !== '\r' && chars[index] !== '\n') chars[index] = ' ';
-  };
-
-  for (let i = 0; i < chars.length; i++) {
-    const ch = text[i];
-    const next = text[i + 1];
-    if (state === 'lineComment') {
-      if (ch === '\n' || ch === '\r') state = 'code';
-      mask(i);
-    } else if (state === 'blockComment') {
-      mask(i);
-      if (ch === '*' && next === '/' && i + 1 < chars.length) {
-        mask(++i);
-        state = 'code';
-      }
-    } else if (state === 'string') {
-      mask(i);
-      if (ch === '\\' && i + 1 < chars.length) mask(++i);
-      else if (ch === '"') state = 'code';
-    } else if (ch === '"') {
-      mask(i);
-      state = 'string';
-    } else if (ch === '/' && (next === '/' || next === '*') && i + 1 < chars.length) {
-      mask(i);
-      mask(++i);
-      state = next === '/' ? 'lineComment' : 'blockComment';
+  const prefix = text.slice(0, offset);
+  const { tokens, regions } = scanCode(prefix);
+  const chars = prefix.split('');
+  for (const region of regions) {
+    for (let i = region.start; i < region.end; i++) {
+      if (chars[i] !== '\r' && chars[i] !== '\n') chars[i] = ' ';
     }
   }
-
-  return { code: chars.join(''), inCommentOrString: state !== 'code' };
+  const lastRegion = regions.at(-1);
+  return {
+    code: chars.join(''),
+    tokens,
+    inCommentOrString: lastRegion?.end === prefix.length && !lastRegion.terminated,
+  };
 }

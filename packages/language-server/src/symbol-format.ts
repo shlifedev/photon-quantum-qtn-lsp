@@ -17,7 +17,7 @@ export function formatTypeReference(typeRef: TypeReference): string {
   }
 
   if (typeRef.arraySize !== undefined) {
-    result += `[${typeRef.arraySize}]`;
+    result += `[${typeRef.arraySize ?? ''}]`;
   }
 
   if (typeRef.isNullable) {

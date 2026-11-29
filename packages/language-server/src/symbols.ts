@@ -14,14 +14,6 @@ import { nodeKindToSymbolKind } from './symbol-table.js';
 import { buildEventDetail, buildTypeDefinitionDetail, formatTypeReference } from './symbol-format.js';
 import {
   Definition,
-  TypeDefinition,
-  EventDefinition,
-  SignalDefinition,
-  InputDefinition,
-  GlobalDefinition,
-  ImportDefinition,
-  PragmaDefinition,
-  DefineDefinition,
   FieldDefinition,
   EnumMemberDefinition,
   ParameterDefinition,
@@ -64,7 +56,7 @@ function createEnumMemberSymbol(member: EnumMemberDefinition): DocumentSymbol {
     kind: SymbolKind.EnumMember,
     range: sourceRangeToLspRange(member.range),
     selectionRange: sourceRangeToLspRange(member.range),
-    detail: member.value !== undefined ? `= ${member.value}` : undefined,
+    detail: member.value === undefined ? undefined : member.value === null ? '=' : `= ${member.value}`,
   };
 }
 
@@ -101,146 +93,80 @@ function createDefinitionSymbol(def: Definition): DocumentSymbol {
     case 'flags':
     case 'union':
     case 'asset': {
-      const typeDef = def as TypeDefinition;
-      const children: DocumentSymbol[] = [];
-
-      // Add fields as children
-      if (typeDef.fields && typeDef.fields.length > 0) {
-        for (const field of typeDef.fields) {
-          children.push(createFieldSymbol(field));
-        }
-      }
-
-      // Add enum members as children
-      if (typeDef.enumMembers && typeDef.enumMembers.length > 0) {
-        for (const member of typeDef.enumMembers) {
-          children.push(createEnumMemberSymbol(member));
-        }
-      }
-
-      const detail = buildTypeDefinitionDetail(typeDef);
-
       return {
-        name: typeDef.name,
-        kind: nodeKindToSymbolKind(typeDef.kind),
+        name: def.name,
+        kind: nodeKindToSymbolKind(def.kind),
         range,
         selectionRange,
-        detail,
-        children,
+        detail: buildTypeDefinitionDetail(def),
+        children: [...def.fields.map(createFieldSymbol), ...def.enumMembers.map(createEnumMemberSymbol)],
       };
     }
 
     case 'event': {
-      const eventDef = def as EventDefinition;
-      const children: DocumentSymbol[] = [];
-
-      if (eventDef.fields && eventDef.fields.length > 0) {
-        for (const field of eventDef.fields) {
-          children.push(createFieldSymbol(field));
-        }
-      }
-
-      const detail = buildEventDetail(eventDef);
-
       return {
-        name: eventDef.name,
+        name: def.name,
         kind: SymbolKind.Event,
         range,
         selectionRange,
-        detail,
-        children,
+        detail: buildEventDetail(def),
+        children: def.fields.map(createFieldSymbol),
       };
     }
 
     case 'signal': {
-      const signalDef = def as SignalDefinition;
-
-      // Build parameter signature
-      const paramTypes = signalDef.parameters.map(p => {
-        return `${formatTypeReference(p.typeRef)} ${p.name}`;
-      }).join(', ');
+      const paramTypes = def.parameters.map(p => `${formatTypeReference(p.typeRef)} ${p.name}`).join(', ');
 
       return {
-        name: signalDef.name,
+        name: def.name,
         kind: SymbolKind.Function,
         range,
         selectionRange,
-        detail: `${signalDef.structArgs ? 'signal struct' : ''}(${paramTypes})`,
-        children: signalDef.parameters.map((parameter) => createParameterSymbol(parameter)),
+        detail: `${def.structArgs ? 'signal struct' : ''}(${paramTypes})`,
+        children: def.parameters.map(createParameterSymbol),
       };
     }
 
-    case 'input': {
-      const inputDef = def as InputDefinition;
-      const children: DocumentSymbol[] = [];
-
-      if (inputDef.fields && inputDef.fields.length > 0) {
-        for (const field of inputDef.fields) {
-          children.push(createFieldSymbol(field));
-        }
-      }
-
-      return {
-        name: 'input',
-        kind: SymbolKind.Interface,
-        range,
-        selectionRange,
-        detail: 'input',
-        children,
-      };
-    }
-
+    case 'input':
     case 'global': {
-      const globalDef = def as GlobalDefinition;
-      const children: DocumentSymbol[] = [];
-
-      if (globalDef.fields && globalDef.fields.length > 0) {
-        for (const field of globalDef.fields) {
-          children.push(createFieldSymbol(field));
-        }
-      }
-
       return {
-        name: 'global',
-        kind: SymbolKind.Namespace,
+        name: def.kind,
+        kind: nodeKindToSymbolKind(def.kind),
         range,
         selectionRange,
-        detail: 'global',
-        children,
+        detail: def.kind,
+        children: def.fields.map(createFieldSymbol),
       };
     }
 
     case 'import':
     case 'using': {
-      const importDef = def as ImportDefinition;
       return {
-        name: importDef.name,
+        name: def.name,
         kind: SymbolKind.Module,
         range,
         selectionRange,
-        detail: importDef.kind === 'using' ? 'using' : `import ${importDef.importKind}`,
+        detail: def.kind === 'using' ? 'using' : `import ${def.importKind}`,
       };
     }
 
     case 'pragma': {
-      const pragmaDef = def as PragmaDefinition;
       return {
-        name: `#pragma ${pragmaDef.key}`,
+        name: `#pragma ${def.key}`,
         kind: SymbolKind.Constant,
         range,
         selectionRange,
-        detail: pragmaDef.value,
+        detail: def.value,
       };
     }
 
     case 'define': {
-      const defineDef = def as DefineDefinition;
       return {
-        name: defineDef.name,
+        name: def.name,
         kind: SymbolKind.Constant,
         range,
         selectionRange,
-        detail: `#define = ${defineDef.value}`,
+        detail: def.value === null ? '#define' : `#define = ${def.value}`,
       };
     }
   }
@@ -249,7 +175,7 @@ function createDefinitionSymbol(def: Definition): DocumentSymbol {
 function workspaceSymbolName(def: Definition): string {
   switch (def.kind) {
     case 'pragma':
-      return `#pragma ${(def as PragmaDefinition).key}`;
+      return `#pragma ${def.key}`;
     case 'input':
     case 'global':
       return def.kind;

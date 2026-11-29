@@ -14,34 +14,25 @@
     ]]></description>
 
     <change-notes><![CDATA[
-<h2>[1.1.34] - 2026-11-29</h2>
-<h3>Added</h3>
-<ul>
-<li>Photon Quantum 3.1 QTN support for <code>table component</code>, type and field access modifiers, and <code>signal struct</code> parameters.</li>
-<li>Parsing and highlighting for <code>#ifdef</code>, <code>#ifndef</code>, <code>#else</code>, and <code>#endif</code>, including nested and inline directives.</li>
-<li>Completion and hover for <code>GameTimer</code>, <code>CharacterJoint3D</code>, and <code>EntityGroup</code>, plus <code>CodeGen</code> and <code>UnityNavMeshArea</code> attributes.</li>
-<li>Completion for <code>#pragma module</code> and support for sized component imports and <code>import table component</code> declarations.</li>
-<li>A shared QTN icon for the VSCode, Rider, and Visual Studio marketplaces.</li>
-</ul>
+<h2>[1.1.35] - 2026-11-29</h2>
 <h3>Fixed</h3>
 <ul>
-<li>Preserve the next declaration when an incomplete <code>#pragma</code> or QTN declaration is edited.</li>
-<li>Keep field names, parameter types, definition links, and symbols intact when using Quantum 3.1 syntax.</li>
-<li>Preserve older user-defined types and fields named <code>public</code>, <code>internal</code>, <code>private</code>, or <code>table</code>.</li>
-<li>Keep open editor contents authoritative during workspace scans and file changes. Preserve declarations and fields split across files.</li>
+<li>Keep fields from matching partial declarations when another declaration uses the same name with a different kind. Results no longer depend on file indexing order.</li>
+<li>Preserve unfinished numeric values while editing without showing <code>NaN</code> in symbols and type descriptions, and retain the following declaration.</li>
+<li>Resolve hover and definition links consistently for event parents and type references, including escaped names and the end of a name. Field names that match a type no longer navigate to that unrelated type.</li>
+<li>Restrict input-only completion suggestions to input blocks, and describe signal arguments as parameters in hover text.</li>
 </ul>
 <h3>Changed</h3>
 <ul>
-<li>Release notes now accompany all three IDE packages and marketplace descriptions.</li>
+<li>Keep VSCode and Visual Studio bracket, comment, and folding settings in one shared source. Package checks now reject stale or missing copies.</li>
+<li>Use the same full verification command for local and Docker builds, and check the exact VSCode and Rider archives produced by the combined Docker build.</li>
 </ul>
 <h3>Compatibility notes</h3>
 <ul>
-<li>Conditional branches are both indexed. The extension does not receive Unity build symbols and does not select the active branch.</li>
-<li>Quantum CodeGen remains responsible for compiler diagnostics and generated C# code. This update does not migrate your game project.</li>
-<li>Ordinary signals with <code>ref</code> parameters still have a known parsing limitation. Track <a href="https://github.com/shlifedev/photon-quantum-qtn-lsp/issues/29">the ref parameter issue</a>.</li>
+<li>Conditional branches are both indexed; Unity build symbols do not select an active branch. Quantum CodeGen remains responsible for compiler diagnostics and generated C# code.</li>
+<li>Ordinary signals with <code>ref</code> parameters retain the known <a href="https://github.com/shlifedev/photon-quantum-qtn-lsp/issues/29">parsing limitation</a>.</li>
 <li>VSCode 1.82+, Rider 2024.3+, and Visual Studio 2022 remain supported. Rider and Visual Studio include a private Node.js runtime.</li>
 </ul>
-<p>See the <a href="https://github.com/shlifedev/photon-quantum-qtn-lsp/blob/main/docs/QUANTUM_3_1_COMPATIBILITY.md">Quantum 3.1 compatibility report</a> for examples and scope.</p>
 <p><a href="https://github.com/shlifedev/photon-quantum-qtn-lsp/blob/main/CHANGELOG.md">Full changelog</a></p>
     ]]></change-notes>
 

@@ -68,7 +68,7 @@ async function vscodeFiles() {
     })),
     'extension/dist/extension.js': strToU8('// client fixture'),
     'extension/dist/server.js': strToU8('// server fixture'),
-    'extension/language-configuration.json': strToU8('{}'),
+    'extension/language-configuration.json': await fs.readFile(new URL('../../packages/shared/language-configuration.json', import.meta.url)),
     'extension/syntaxes/qtn.tmLanguage.json': await fs.readFile(new URL('../../packages/shared/syntaxes/qtn.tmLanguage.json', import.meta.url)),
   };
 }
@@ -87,6 +87,14 @@ test('VSCode package inspection rejects stale grammar', () => fixture(async dire
   files['extension/syntaxes/qtn.tmLanguage.json'] = strToU8('{}');
   await fs.writeFile(archive, zipSync(files));
   await assert.rejects(unpackPackage(archive, 'vscode', path.join(directory, 'output')), /Packaged grammar is stale/);
+}));
+
+test('VSCode package inspection rejects stale language configuration', () => fixture(async directory => {
+  const archive = path.join(directory, 'qtn.vsix');
+  const files = await vscodeFiles();
+  files['extension/language-configuration.json'] = strToU8('{}');
+  await fs.writeFile(archive, zipSync(files));
+  await assert.rejects(unpackPackage(archive, 'vscode', path.join(directory, 'output')), /Packaged language configuration is stale/);
 }));
 
 test('VSCode package inspection rejects an incorrect manifest entry point', () => fixture(async directory => {
@@ -110,6 +118,8 @@ for (const [kind, prefix, server, grammarPath] of [
 ]) {
   test(`${kind} package inspection requires the shared grammar and accepts Windows line endings`, () => fixture(async directory => {
     const files = { [prefix + server]: strToU8('// server') };
+    const configuration = await fs.readFile(new URL('../../packages/shared/language-configuration.json', import.meta.url), 'utf8');
+    if (kind === 'vs') files['language-configuration.json'] = strToU8(configuration);
     const executable = strToU8('fixture executable');
     const hash = createHash('sha256').update(executable).digest('hex');
     for (const platform of platformsFor(kind)) {
@@ -130,6 +140,13 @@ for (const [kind, prefix, server, grammarPath] of [
     await assert.rejects(inspect, /Packaged grammar is stale/);
     const grammar = await fs.readFile(new URL('../../packages/shared/syntaxes/qtn.tmLanguage.json', import.meta.url), 'utf8');
     files[prefix + grammarPath] = strToU8(grammar.replace(/\r?\n/g, '\r\n'));
+    if (kind === 'vs') {
+      delete files['language-configuration.json'];
+      await assert.rejects(inspect, /Missing vs package file: language-configuration.json/);
+      files['language-configuration.json'] = strToU8('{}');
+      await assert.rejects(inspect, /Packaged language configuration is stale/);
+      files['language-configuration.json'] = strToU8(configuration.replace(/\r?\n/g, '\r\n'));
+    }
     assert.equal(await inspect(), path.join(directory, 'output', server));
   }));
 }

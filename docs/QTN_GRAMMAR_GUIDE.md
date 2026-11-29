@@ -2,6 +2,8 @@
 
 공유 TextMate 문법을 수정할 때 사용하는 스코프 규칙과 예제다. 전체 문법 설명은 [DSL.md](DSL.md)를 참고한다.
 
+TextMate 문법의 원본은 `packages/shared/syntaxes/qtn.tmLanguage.json`이다. 주석·괄호·자동 닫기·접기 설정은 `packages/shared/language-configuration.json`을 수정한다. `npm run sync-grammar`는 문법을 세 IDE에, 언어 설정을 VSCode와 Visual Studio에 복사한다. `npm run check:grammar`는 두 종류의 복사본을 검사하며 파일을 수정하지 않는다.
+
 ## TextMate 스코프 매핑
 
 문법 작성 시 아래 스코프 매핑을 반드시 따른다. 전체 DSL 레퍼런스는 `docs/DSL.md`, 3.1 변경과 검증 범위는 [Quantum 3.1 호환성 검토](QUANTUM_3_1_COMPATIBILITY.md) 참고.

@@ -21,10 +21,10 @@ services:
       service: builder
     command: >
       bash -c "
-        cd /workspace && npm ci --prefer-offline && npm run test:tools &&
-        cd /workspace/packages/language-server && npm ci --prefer-offline && npm test && npm run test:integration &&
-        cd /workspace/packages/vscode-extension && npm ci --prefer-offline && npm test && npm run test:snap &&
-        cd /workspace && npm run typecheck
+        cd /workspace && npm ci --prefer-offline &&
+        npm --prefix packages/language-server ci --prefer-offline &&
+        npm --prefix packages/vscode-extension ci --prefer-offline &&
+        npm run verify
       "
 
   vscode:
@@ -32,13 +32,12 @@ services:
       service: builder
     command: >
       bash -c "
-        node /workspace/scripts/sync-grammar.mjs &&
         cd /workspace && npm ci --prefer-offline &&
         cd /workspace/packages/language-server && npm ci --prefer-offline &&
         cd /workspace/packages/vscode-extension && npm ci --prefer-offline &&
-        npx vsce package --no-dependencies &&
         mkdir -p /workspace/dist/vscode &&
-        cp /workspace/packages/vscode-extension/*.vsix /workspace/dist/vscode/
+        npx vsce package --no-dependencies --out /workspace/dist/vscode/QtnLSP-vscode.vsix &&
+        cd /workspace && npm run test:package -- vscode dist/vscode/QtnLSP-vscode.vsix
       "
 
   jetbrains:
@@ -61,25 +60,22 @@ services:
       service: builder
     command: >
       bash -c "
-        echo '=== Sync grammar ===' &&
-        node /workspace/scripts/sync-grammar.mjs &&
         echo '=== Test ===' &&
-        cd /workspace && npm ci --prefer-offline && npm run test:tools &&
-        cd /workspace/packages/language-server && npm ci --prefer-offline && npm test && npm run test:integration &&
-        cd /workspace/packages/vscode-extension && npm ci --prefer-offline && npm test && npm run test:snap &&
-        cd /workspace && npm run typecheck &&
-        echo '=== Build VSCode ===' &&
         cd /workspace && npm ci --prefer-offline &&
-        cd /workspace/packages/language-server && npm ci --prefer-offline &&
-        cd /workspace/packages/vscode-extension && npx vsce package --no-dependencies &&
+        npm --prefix packages/language-server ci --prefer-offline &&
+        npm --prefix packages/vscode-extension ci --prefer-offline &&
+        npm run verify &&
+        echo '=== Build VSCode ===' &&
+        mkdir -p /workspace/dist/vscode &&
+        cd /workspace/packages/vscode-extension && npx vsce package --no-dependencies --out /workspace/dist/vscode/QtnLSP-vscode.vsix &&
+        cd /workspace && npm run test:package -- vscode dist/vscode/QtnLSP-vscode.vsix &&
         echo '=== Build JetBrains ===' &&
-        cd /workspace && npm run bundle:server && npm run prepare:runtimes -- --target=jetbrains &&
+        npm run prepare:runtimes -- --target=jetbrains &&
         cd /workspace/packages/jetbrains-plugin && ./gradlew test buildPlugin --build-cache &&
         cd /workspace && node scripts/test-packaged-server.mjs jetbrains packages/jetbrains-plugin/build/distributions/qtn-syntax-highlighting.zip &&
         echo '=== Copy artifacts to dist ===' &&
-        mkdir -p /workspace/dist/vscode /workspace/dist/jetbrains &&
-        cp /workspace/packages/vscode-extension/*.vsix /workspace/dist/vscode/ &&
-        cp /workspace/packages/jetbrains-plugin/build/distributions/*.zip /workspace/dist/jetbrains/ &&
+        mkdir -p /workspace/dist/jetbrains &&
+        cp /workspace/packages/jetbrains-plugin/build/distributions/qtn-syntax-highlighting.zip /workspace/dist/jetbrains/ &&
         echo '=== All builds complete ==='
       "
 

@@ -4,13 +4,11 @@
 import { basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { HoverParams, Hover, MarkupKind, SymbolKind } from 'vscode-languageserver';
-import { TextDocuments } from 'vscode-languageserver';
-import { TextDocument } from 'vscode-languageserver-textdocument';
 import { ProjectModel } from './project-model.js';
 import { BUILTIN_TYPE_MAP, KEYWORD_MAP, ATTRIBUTE_MAP, BuiltinTypeInfo, KeywordInfo, AttributeInfo, getDescription } from './builtins.js';
-import { collectTypeReferences, Position, SourceRange } from './ast.js';
 import { getLocale } from './locale.js';
-import { getIdentifierAtPosition } from './text-navigation.js';
+import { DocumentLookup } from './document-lookup.js';
+import { getNameOccurrence } from './name-references.js';
 
 /**
  * Handle "Hover" request.
@@ -30,7 +28,7 @@ import { getIdentifierAtPosition } from './text-navigation.js';
 export function handleHover(
   params: HoverParams,
   projectModel: ProjectModel,
-  documents: TextDocuments<TextDocument>
+  documents: DocumentLookup
 ): Hover | null {
   // Get the document at the requested URI
   const document = documents.get(params.textDocument.uri);
@@ -39,20 +37,16 @@ export function handleHover(
   }
 
   // Extract the word at the cursor position
-  const word = getIdentifierAtPosition(document, params.position);
-  if (!word) {
+  const occurrence = getNameOccurrence(document, params.position, projectModel.getDocument(document.uri));
+  if (!occurrence || occurrence.role === 'member') {
     return null;
   }
 
+  const word = occurrence.name;
   const symbolInfo = projectModel.getSymbolTable().lookup(word);
-  if (symbolInfo && symbolInfo.source !== 'builtin') {
-    const declarations = symbolInfo.declarations ?? [symbolInfo.location];
-    const isDeclaration = declarations.some(location => location.uri === params.textDocument.uri &&
-      containsPosition(location.range, params.position));
-    const isTypeReference = projectModel.getDocument(params.textDocument.uri)?.definitions.some(definition =>
-      collectTypeReferences(definition).some(reference => reference.name === word &&
-        containsPosition(reference.nameRange, params.position)));
-    if (isDeclaration || isTypeReference) return createUserDefinedHover(symbolInfo);
+  if (symbolInfo && symbolInfo.source !== 'builtin' &&
+    (occurrence.role === 'declaration' || occurrence.role === 'reference')) {
+    return createUserDefinedHover(symbolInfo);
   }
 
   // 1. Check if it's a keyword
@@ -196,10 +190,12 @@ function createUserDefinedHover(info: import('./symbol-table.js').SymbolInfo): H
   const locale = getLocale();
   if (info.children && info.children.length > 0) {
     if (locale === 'ko') {
-      const childType = info.children[0].kind === SymbolKind.EnumMember ? '멤버' : '필드';
+      const childType = info.children[0].kind === SymbolKind.EnumMember ? '멤버' :
+        info.children[0].kind === SymbolKind.Variable ? '매개변수' : '필드';
       markdown += ` (${info.children.length}개 ${childType})`;
     } else {
-      const childType = info.children[0].kind === SymbolKind.EnumMember ? 'member' : 'field';
+      const childType = info.children[0].kind === SymbolKind.EnumMember ? 'member' :
+        info.children[0].kind === SymbolKind.Variable ? 'parameter' : 'field';
       markdown += ` (${info.children.length} ${childType}${info.children.length !== 1 ? 's' : ''})`;
     }
   }
@@ -227,11 +223,4 @@ function declarationFilename(uri: string): string {
   } catch {
     return uri.split('/').pop() || uri;
   }
-}
-
-function containsPosition(range: SourceRange, position: Position): boolean {
-  return (position.line > range.start.line ||
-    (position.line === range.start.line && position.character >= range.start.character)) &&
-    (position.line < range.end.line ||
-      (position.line === range.end.line && position.character < range.end.character));
 }
