@@ -23,7 +23,7 @@ export function verificationSteps(profile, npmCli, directory) {
     { name: 'Environment', command: process.execPath, args: [path.join(root, 'scripts/dev/doctor.mjs')], cwd: root },
   ];
   if (profile === 'quick') {
-    steps.push(npm('Grammar synchronization', ['run', 'check:grammar']), npm('TypeScript source and tests', ['run', 'typecheck']),
+    steps.push(npm('Shared language assets', ['run', 'check:grammar']), npm('TypeScript source and tests', ['run', 'typecheck']),
       npm('Language server unit tests', ['--prefix', 'packages/language-server', 'test']));
   } else {
     steps.push(npm('Full regression suite', ['test']));

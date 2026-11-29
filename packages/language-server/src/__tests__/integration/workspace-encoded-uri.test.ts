@@ -6,20 +6,13 @@
 // 도중에 죽지 않는지를 실제 컴파일된 server.js를 stdio로 띄워 검증한다.
 
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
-import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { pathToFileURL } from 'node:url';
+import type { ProtocolConnection } from 'vscode-languageserver-protocol/node';
+import { createServerSession, completionLabels } from './server-session.js';
 import {
-  createProtocolConnection,
-  StreamMessageReader,
-  StreamMessageWriter,
-  type ProtocolConnection,
-} from 'vscode-languageserver-protocol/node';
-import {
-  InitializeRequest,
-  InitializedNotification,
   DidOpenTextDocumentNotification,
   CompletionRequest,
   DidCloseTextDocumentNotification,
@@ -28,15 +21,8 @@ import {
   WorkspaceSymbolRequest,
   FileChangeType,
   PublishDiagnosticsNotification,
-  ShutdownRequest,
-  ExitNotification,
-  type CompletionItem,
-  type CompletionList,
   type PublishDiagnosticsParams,
 } from 'vscode-languageserver-protocol';
-
-const here = path.dirname(fileURLToPath(import.meta.url));
-const serverPath = process.env.QTN_TEST_SERVER ?? path.resolve(here, '../../../out/server.js');
 
 const OPEN_SOURCE = `enum WeaponType { Sword, Bow, Staff, Dagger }
 
@@ -57,16 +43,9 @@ function vscodeStyleUri(filePath: string): string {
 }
 
 let workspaceDir: string;
-let child: ChildProcessWithoutNullStreams;
+let session: ReturnType<typeof createServerSession>;
 let connection: ProtocolConnection;
-let serverExited = false;
 const diagnosticsLog: PublishDiagnosticsParams[] = [];
-
-function completionLabels(result: CompletionItem[] | CompletionList | null): string[] {
-  if (!result) return [];
-  const items = Array.isArray(result) ? result : result.items;
-  return items.map((i) => i.label);
-}
 
 beforeAll(async () => {
   // '@' 포함 경로 — 사용자 환경(/Users/x/@src/...)과 동일한 조건
@@ -74,23 +53,12 @@ beforeAll(async () => {
   fs.writeFileSync(path.join(workspaceDir, 'player.qtn'), OPEN_SOURCE);
   fs.writeFileSync(path.join(workspaceDir, 'enemy.qtn'), OTHER_SOURCE);
 
-  child = spawn(process.execPath, [serverPath, '--stdio'], { stdio: 'pipe' });
-  child.on('exit', () => {
-    serverExited = true;
+  session = createServerSession(connection => {
+    connection.onNotification(PublishDiagnosticsNotification.type, params => diagnosticsLog.push(params));
   });
-  // Exit 알림 직후 서버가 죽으면 stdin으로의 비동기 write가 EPIPE를 던질 수 있다.
-  // unhandled rejection으로 vitest가 실패하지 않도록 삼킨다 (teardown 경쟁 — flaky 방지).
-  child.stdin.on('error', () => {});
-  connection = createProtocolConnection(
-    new StreamMessageReader(child.stdout),
-    new StreamMessageWriter(child.stdin),
-  );
-  connection.onNotification(PublishDiagnosticsNotification.type, (params) => {
-    diagnosticsLog.push(params);
-  });
-  connection.listen();
+  connection = session.connection;
 
-  const init = await connection.sendRequest(InitializeRequest.type, {
+  const init = await session.initialize({
     processId: process.pid,
     rootUri: null,
     capabilities: { workspace: { workspaceFolders: true } },
@@ -99,7 +67,6 @@ beforeAll(async () => {
     ],
   });
   expect(init.capabilities.workspace?.workspaceFolders).toMatchObject({ supported: true, changeNotifications: true });
-  connection.sendNotification(InitializedNotification.type, {});
 
   connection.sendNotification(DidOpenTextDocumentNotification.type, {
     textDocument: {
@@ -119,19 +86,16 @@ beforeAll(async () => {
 
 afterAll(async () => {
   try {
-    await connection.sendRequest(ShutdownRequest.type, undefined);
-    await connection.sendNotification(ExitNotification.type);
-  } catch {
-    // ignore
+    await session?.stop();
+  } finally {
+    if (workspaceDir) fs.rmSync(workspaceDir, { recursive: true, force: true });
   }
-  connection?.dispose();
-  child?.kill();
-  fs.rmSync(workspaceDir, { recursive: true, force: true });
 });
 
 describe('encoded-URI workspace (real server.js over stdio)', () => {
   it('keeps the server process alive through indexing', () => {
-    expect(serverExited).toBe(false);
+    expect(session.child.exitCode).toBeNull();
+    expect(session.child.signalCode).toBeNull();
   });
 
   it('publishes no diagnostics at all (feature removed by design)', () => {

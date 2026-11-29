@@ -16,13 +16,13 @@ usage() {
 Usage: $(basename "$0") <command>
 
 Commands:
-  sync        Sync shared grammar to all plugin directories
-  test        Run headless test suite (LSP unit + protocol integration + grammar + snapshot)
+  sync        Sync shared grammar and language configuration to plugin directories
+  test        Run full verification and write its report
   vscode          Build VSCode extension (.vsix)
   vscode-install  Build + install VSCode extension
   jetbrains       Build JetBrains plugin (.zip)
   vs              Build Visual Studio extension (.vsix, Windows/.NET SDK)
-  all             Sync + test + build VSCode and JetBrains plugins
+  all             Verify + build and check VSCode and JetBrains packages
   clean           Remove build artifacts
 
 EOF

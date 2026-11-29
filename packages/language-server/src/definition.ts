@@ -2,10 +2,10 @@
 // Resolves symbol at cursor position to its definition location
 
 import { DefinitionParams, Location } from 'vscode-languageserver';
-import { TextDocuments } from 'vscode-languageserver';
-import { TextDocument } from 'vscode-languageserver-textdocument';
 import { ProjectModel } from './project-model.js';
-import { getIdentifierAtPosition } from './text-navigation.js';
+import { DocumentLookup } from './document-lookup.js';
+import { getNameOccurrence } from './name-references.js';
+import { KEYWORD_MAP } from './builtins.js';
 
 /**
  * Handle "Go to Definition" request.
@@ -19,7 +19,7 @@ import { getIdentifierAtPosition } from './text-navigation.js';
 export function handleDefinition(
   params: DefinitionParams,
   projectModel: ProjectModel,
-  documents: TextDocuments<TextDocument>
+  documents: DocumentLookup
 ): Location | Location[] | null {
   // Get the document at the requested URI
   const document = documents.get(params.textDocument.uri);
@@ -28,13 +28,14 @@ export function handleDefinition(
   }
 
   // Extract the word at the cursor position
-  const word = getIdentifierAtPosition(document, params.position);
-  if (!word) {
+  const occurrence = getNameOccurrence(document, params.position, projectModel.getDocument(document.uri));
+  if (!occurrence || occurrence.role === 'member' ||
+    (occurrence.role === 'other' && KEYWORD_MAP.has(occurrence.name))) {
     return null;
   }
 
   // Look up the symbol in the project model
   // Returns null for builtins or undefined symbols
-  const locations = projectModel.findDefinitions(word);
+  const locations = projectModel.findDefinitions(occurrence.name);
   return locations.length > 1 ? locations : locations[0] ?? null;
 }

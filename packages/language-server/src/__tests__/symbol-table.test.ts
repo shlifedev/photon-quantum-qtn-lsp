@@ -3,6 +3,17 @@ import { parse } from '../parser.js';
 import { SymbolTable } from '../symbol-table.js';
 
 describe('SymbolTable fuzzySearch cache invalidation', () => {
+  it('ranks matches across type and constant namespaces without dropping same-name results', () => {
+    const table = new SymbolTable();
+    table.addFromDocument(parse('struct Player {} struct PlayerData {} struct LocalPlayer {} #define Player 1', 'test://names.qtn'));
+    expect(table.fuzzySearch('player').map(symbol => symbol.name)).toEqual([
+      'Player', 'Player', 'PlayerData', 'LocalPlayer',
+    ]);
+    expect(table.fuzzySearch('player').slice(0, 2).map(symbol => symbol.detail)).toEqual([
+      'struct', '#define Player = 1',
+    ]);
+  });
+
   it('should include newly added symbols after addFromDocument', () => {
     const table = new SymbolTable();
 

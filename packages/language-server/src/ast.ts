@@ -1,6 +1,4 @@
 // AST Node Types for QTN Language Server
-import { Range } from 'vscode-languageserver-textdocument';
-
 export const MISSING_IDENTIFIER = '<missing>';
 
 // Node kinds matching QTN DSL constructs
@@ -24,7 +22,7 @@ export interface SourceRange {
 // Numeric generic argument for fixed-size types such as QString<64>.
 export interface NumericTypeArgument {
   kind: 'number';
-  value: number;
+  value: number | null;
   raw: string;
   range: SourceRange;
 }
@@ -36,7 +34,7 @@ export interface TypeReference {
   name: string;
   nameRange: SourceRange;  // range of the type name only (excluding generics/array)
   genericArgs: TypeArgument[];
-  arraySize?: number;  // fixed array size: array<T>[N]
+  arraySize?: number | null;  // undefined: no brackets; null: missing numeric size
   isPointer: boolean;  // signal parameter pointer: *
   isNullable: boolean; // nullable suffix: Type?
   range: SourceRange;
@@ -54,7 +52,6 @@ export interface QtnAstNode {
   kind: NodeKind;
   name?: string;
   range: SourceRange;
-  fileUri: string;
 }
 
 // Field in a struct/component/event/input/global block
@@ -69,7 +66,7 @@ export interface FieldDefinition extends QtnAstNode {
 export interface EnumMemberDefinition extends QtnAstNode {
   kind: 'enumMember';
   name: string;
-  value?: number;
+  value?: number | null;  // undefined: no initializer; null: missing numeric value
 }
 
 // Type definition: component, struct, enum, flags, union, asset
@@ -78,7 +75,7 @@ export type TypeKind = 'component' | 'struct' | 'enum' | 'flags' | 'union' | 'as
 export interface TypeDefinition extends QtnAstNode {
   kind: TypeKind;
   name: string;
-  nameRange?: SourceRange;  // range of the name token only (diagnostics 등 정밀 표시용)
+  nameRange: SourceRange;  // range of the name token only (including synthetic names)
   modifiers: string[];  // singleton, abstract, table, and access modifiers
   fields: FieldDefinition[];
   enumMembers: EnumMemberDefinition[];  // for enum/flags
@@ -89,7 +86,7 @@ export interface TypeDefinition extends QtnAstNode {
 export interface EventDefinition extends QtnAstNode {
   kind: 'event';
   name: string;
-  nameRange?: SourceRange;
+  nameRange: SourceRange;
   modifiers: string[];  // synced, abstract, client, server
   parentName?: string;  // inheritance: event Foo : Bar
   parentNameRange?: SourceRange;
@@ -107,7 +104,7 @@ export interface ParameterDefinition extends QtnAstNode {
 export interface SignalDefinition extends QtnAstNode {
   kind: 'signal';
   name: string;
-  nameRange?: SourceRange;
+  nameRange: SourceRange;
   structArgs?: true;
   parameters: ParameterDefinition[];
 }
@@ -131,7 +128,7 @@ export interface ImportDefinition extends QtnAstNode {
   kind: 'import' | 'using';
   importKind: ImportKind;
   name: string;
-  size?: number;         // struct or component import size
+  size?: number | null;  // undefined: no size clause; null: missing numeric size
   table?: true;
   underlyingType?: string; // enum import underlying type
 }
@@ -147,7 +144,7 @@ export interface PragmaDefinition extends QtnAstNode {
 export interface DefineDefinition extends QtnAstNode {
   kind: 'define';
   name: string;
-  value: number;
+  value: number | null;
 }
 
 // Union of all top-level definition types
@@ -170,7 +167,6 @@ export interface ParseError {
 // Single .qtn file parse result
 export interface QtnDocument {
   uri: string;
-  version: number;
   definitions: Definition[];
   parseErrors: ParseError[];
 }
@@ -178,14 +174,6 @@ export interface QtnDocument {
 // Helper: create an empty SourceRange
 export function emptyRange(): SourceRange {
   return { start: { line: 0, character: 0 }, end: { line: 0, character: 0 } };
-}
-
-// Helper: create a SourceRange from line/char values
-export function makeRange(startLine: number, startChar: number, endLine: number, endChar: number): SourceRange {
-  return {
-    start: { line: startLine, character: startChar },
-    end: { line: endLine, character: endChar },
-  };
 }
 
 export function collectTypeReferences(definition: Definition): TypeReference[] {

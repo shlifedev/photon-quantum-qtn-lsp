@@ -7,9 +7,8 @@ import {
   SemanticTokensBuilder,
 } from 'vscode-languageserver';
 import { SymbolKind } from 'vscode-languageserver';
-import { collectTypeReferences, EventDefinition } from './ast.js';
 import { ProjectModel } from './project-model.js';
-import { SymbolInfo } from './symbol-table.js';
+import { collectNamedReferences } from './name-references.js';
 
 // Token types legend — order matters (index = token type ID)
 export const tokenTypes = [
@@ -64,7 +63,7 @@ export function handleSemanticTokensFull(
   const tokens: TokenData[] = [];
 
   for (const def of doc.definitions) {
-    const typeRefs = collectTypeReferences(def);
+    const typeRefs = collectNamedReferences(def);
 
     for (const typeRef of typeRefs) {
       const symbol = symbolTable.lookup(typeRef.name);
@@ -75,33 +74,15 @@ export function handleSemanticTokensFull(
 
       const tokenType = symbolKindToTokenType(symbol.kind);
 
-      const length = typeRef.name.slice(typeRef.name.lastIndexOf('.') + 1).length;
-      const { end } = typeRef.nameRange;
+      const { start, end } = typeRef.terminalRange;
 
       tokens.push({
-        line: end.line,
-        char: end.character - length,
-        length,
+        line: start.line,
+        char: start.character,
+        length: end.character - start.character,
         tokenType,
         tokenModifiers: 0,
       });
-    }
-
-    // Handle event parent type reference (inheritance)
-    if (def.kind === 'event') {
-      const eventDef = def as EventDefinition;
-      if (eventDef.parentName && eventDef.parentNameRange) {
-        const parentSymbol = symbolTable.lookup(eventDef.parentName);
-        if (parentSymbol && parentSymbol.source !== 'builtin') {
-          tokens.push({
-            line: eventDef.parentNameRange.start.line,
-            char: eventDef.parentNameRange.start.character,
-            length: eventDef.parentName.length,
-            tokenType: symbolKindToTokenType(parentSymbol.kind),
-            tokenModifiers: 0,
-          });
-        }
-      }
     }
   }
 

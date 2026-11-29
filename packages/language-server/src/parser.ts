@@ -6,22 +6,18 @@ import { CONDITIONAL_DIRECTIVES, tokenizeWithErrors, QtnToken, TokenType } from 
 import {
   MISSING_IDENTIFIER,
   type SourceRange,
-  type Position,
   type TypeReference,
   type TypeArgument,
   type Attribute,
-  type QtnAstNode,
   type FieldDefinition,
   type EnumMemberDefinition,
   type TypeDefinition,
-  type TypeKind,
   type EventDefinition,
   type ParameterDefinition,
   type SignalDefinition,
   type InputDefinition,
   type GlobalDefinition,
   type ImportDefinition,
-  type ImportKind,
   type PragmaDefinition,
   type DefineDefinition,
   type Definition,
@@ -246,7 +242,6 @@ class Parser {
 
     return {
       uri: this.fileUri,
-      version: 0,
       definitions,
       parseErrors: this.errors,
     };
@@ -255,9 +250,9 @@ class Parser {
   // ── Top-level dispatch ─────────────────────────────────────────
 
   private parseTopLevel(): Definition | null {
-    const attributes = this.tryParseAttributes();
+    this.tryParseAttributes();
     const accessModifier = this.isAccessModifiedTypeStart() ? this.advance() : undefined;
-    const definition = this.parseDeclaration(attributes);
+    const definition = this.parseDeclaration();
     if (accessModifier && definition && 'modifiers' in definition) {
       definition.modifiers.unshift(accessModifier.value);
       definition.range = this.makeRange(accessModifier.range, definition.range);
@@ -265,7 +260,7 @@ class Parser {
     return definition;
   }
 
-  private parseDeclaration(attributes: Attribute[]): Definition | null {
+  private parseDeclaration(): Definition | null {
     const tok = this.current();
 
     // EOF check after possible attribute parse
@@ -275,15 +270,15 @@ class Parser {
     if (tok.type === TokenType.keyword) {
       switch (tok.value) {
         case 'struct':
-          return this.parseStruct(attributes);
+          return this.parseStruct();
         case 'union':
-          return this.parseUnion(attributes);
+          return this.parseUnion();
         case 'component':
-          return this.parseComponent(false, [], attributes);
+          return this.parseComponent(false, []);
         case 'table': {
           const tableTok = this.advance();
           if (this.check(TokenType.keyword, 'component')) {
-            return this.parseComponent(false, ['table'], attributes, tableTok.range);
+            return this.parseComponent(false, ['table'], tableTok.range);
           }
           this.addError("Expected 'component' after 'table'", this.current().range);
           this.skipToRecoveryPoint();
@@ -292,7 +287,7 @@ class Parser {
         case 'singleton': {
           const singletonTok = this.advance(); // consume 'singleton'
           if (this.check(TokenType.keyword, 'component')) {
-            return this.parseComponent(true, [], attributes, singletonTok.range);
+            return this.parseComponent(true, [], singletonTok.range);
           }
           // Could be: import singleton Name; — but 'singleton' at top-level
           // should be followed by 'component'. Error recovery.
@@ -301,15 +296,15 @@ class Parser {
           return null;
         }
         case 'enum':
-          return this.parseEnum(attributes);
+          return this.parseEnumLike('enum');
         case 'flags':
-          return this.parseFlags(attributes);
+          return this.parseEnumLike('flags');
         case 'event':
-          return this.parseEvent([], attributes);
+          return this.parseEvent([]);
         case 'synced': {
           const syncTok = this.advance();
           if (this.check(TokenType.keyword, 'event')) {
-            return this.parseEvent(['synced'], attributes, syncTok.range);
+            return this.parseEvent(['synced'], syncTok.range);
           }
           this.addError("Expected 'event' after 'synced'", this.current().range);
           this.skipToRecoveryPoint();
@@ -318,19 +313,19 @@ class Parser {
         case 'abstract': {
           const absTok = this.advance();
           if (this.check(TokenType.keyword, 'event')) {
-            return this.parseEvent(['abstract'], attributes, absTok.range);
+            return this.parseEvent(['abstract'], absTok.range);
           }
           if (this.check(TokenType.keyword, 'singleton')) {
             this.advance();
             if (this.check(TokenType.keyword, 'component')) {
-              return this.parseComponent(true, ['abstract'], attributes, absTok.range);
+              return this.parseComponent(true, ['abstract'], absTok.range);
             }
             this.addError("Expected 'component' after 'abstract singleton'", this.current().range);
             this.skipToRecoveryPoint();
             return null;
           }
           if (this.check(TokenType.keyword, 'component')) {
-            return this.parseComponent(false, ['abstract'], attributes, absTok.range);
+            return this.parseComponent(false, ['abstract'], absTok.range);
           }
           this.addError("Expected 'event', 'component', or 'singleton component' after 'abstract'", this.current().range);
           this.skipToRecoveryPoint();
@@ -339,7 +334,7 @@ class Parser {
         case 'client': {
           const cliTok = this.advance();
           if (this.check(TokenType.keyword, 'event')) {
-            return this.parseEvent(['client'], attributes, cliTok.range);
+            return this.parseEvent(['client'], cliTok.range);
           }
           this.addError("Expected 'event' after 'client'", this.current().range);
           this.skipToRecoveryPoint();
@@ -348,7 +343,7 @@ class Parser {
         case 'server': {
           const srvTok = this.advance();
           if (this.check(TokenType.keyword, 'event')) {
-            return this.parseEvent(['server'], attributes, srvTok.range);
+            return this.parseEvent(['server'], srvTok.range);
           }
           this.addError("Expected 'event' after 'server'", this.current().range);
           this.skipToRecoveryPoint();
@@ -357,7 +352,7 @@ class Parser {
         case 'local': {
           const localTok = this.advance();
           if (this.check(TokenType.keyword, 'event')) {
-            return this.parseEvent(['local'], attributes, localTok.range);
+            return this.parseEvent(['local'], localTok.range);
           }
           this.addError("Expected 'event' after 'local'", this.current().range);
           this.skipToRecoveryPoint();
@@ -366,20 +361,20 @@ class Parser {
         case 'remote': {
           const remoteTok = this.advance();
           if (this.check(TokenType.keyword, 'event')) {
-            return this.parseEvent(['remote'], attributes, remoteTok.range);
+            return this.parseEvent(['remote'], remoteTok.range);
           }
           this.addError("Expected 'event' after 'remote'", this.current().range);
           this.skipToRecoveryPoint();
           return null;
         }
         case 'signal':
-          return this.parseSignal(attributes);
+          return this.parseSignal();
         case 'input':
-          return this.parseInput(attributes);
+          return this.parseAnonymousFieldBlock('input');
         case 'global':
-          return this.parseGlobal(attributes);
+          return this.parseAnonymousFieldBlock('global');
         case 'asset':
-          return this.parseAsset(attributes);
+          return this.parseAsset();
         case 'import':
           return this.parseImport();
         case 'using':
@@ -406,7 +401,7 @@ class Parser {
 
   // ── Struct ─────────────────────────────────────────────────────
 
-  private parseStruct(attributes: Attribute[]): TypeDefinition | null {
+  private parseStruct(): TypeDefinition {
     const kwTok = this.advance(); // consume 'struct'
     const startRange = kwTok.range;
 
@@ -430,13 +425,12 @@ class Parser {
       enumMembers: [],
       baseType,
       range: this.makeRange(startRange, endRange),
-      fileUri: this.fileUri,
     };
   }
 
   // ── Union ──────────────────────────────────────────────────────
 
-  private parseUnion(attributes: Attribute[]): TypeDefinition | null {
+  private parseUnion(): TypeDefinition {
     const kwTok = this.advance(); // consume 'union'
     const startRange = kwTok.range;
 
@@ -452,7 +446,6 @@ class Parser {
       fields,
       enumMembers: [],
       range: this.makeRange(startRange, endRange),
-      fileUri: this.fileUri,
     };
   }
 
@@ -461,9 +454,8 @@ class Parser {
   private parseComponent(
     singleton: boolean,
     extraModifiers: string[],
-    attributes: Attribute[],
     leadingRange?: SourceRange,
-  ): TypeDefinition | null {
+  ): TypeDefinition {
     const kwTok = this.advance(); // consume 'component'
     const startRange = leadingRange ?? kwTok.range;
 
@@ -489,17 +481,16 @@ class Parser {
       enumMembers: [],
       baseType,
       range: this.makeRange(startRange, endRange),
-      fileUri: this.fileUri,
     };
   }
 
-  // ── Enum ───────────────────────────────────────────────────────
+  // ── Enum / flags ───────────────────────────────────────────────
 
-  private parseEnum(attributes: Attribute[]): TypeDefinition | null {
-    const kwTok = this.advance(); // consume 'enum'
+  private parseEnumLike(kind: 'enum' | 'flags'): TypeDefinition {
+    const kwTok = this.advance();
     const startRange = kwTok.range;
 
-    const name = this.expectIdentifierOrKeyword('enum name');
+    const name = this.expectIdentifierOrKeyword(`${kind} name`);
 
     let baseType: string | undefined;
     if (this.match(TokenType.punctuation, ':')) {
@@ -510,7 +501,7 @@ class Parser {
     const endRange = this.prevRange();
 
     return {
-      kind: 'enum',
+      kind,
       name: name.value,
       nameRange: name.range,
       modifiers: [],
@@ -518,36 +509,6 @@ class Parser {
       enumMembers: members,
       baseType,
       range: this.makeRange(startRange, endRange),
-      fileUri: this.fileUri,
-    };
-  }
-
-  // ── Flags ──────────────────────────────────────────────────────
-
-  private parseFlags(attributes: Attribute[]): TypeDefinition | null {
-    const kwTok = this.advance(); // consume 'flags'
-    const startRange = kwTok.range;
-
-    const name = this.expectIdentifierOrKeyword('flags name');
-
-    let baseType: string | undefined;
-    if (this.match(TokenType.punctuation, ':')) {
-      baseType = this.expectIdentifierOrKeyword('underlying type').value;
-    }
-
-    const members = this.parseEnumMemberBlock();
-    const endRange = this.prevRange();
-
-    return {
-      kind: 'flags',
-      name: name.value,
-      nameRange: name.range,
-      modifiers: [],
-      fields: [],
-      enumMembers: members,
-      baseType,
-      range: this.makeRange(startRange, endRange),
-      fileUri: this.fileUri,
     };
   }
 
@@ -555,9 +516,8 @@ class Parser {
 
   private parseEvent(
     modifiers: string[],
-    attributes: Attribute[],
     leadingRange?: SourceRange,
-  ): EventDefinition | null {
+  ): EventDefinition {
     const kwTok = this.advance(); // consume 'event'
     const startRange = leadingRange ?? kwTok.range;
 
@@ -583,13 +543,12 @@ class Parser {
       parentNameRange,
       fields,
       range: this.makeRange(startRange, endRange),
-      fileUri: this.fileUri,
     };
   }
 
   // ── Signal ─────────────────────────────────────────────────────
 
-  private parseSignal(attributes: Attribute[]): SignalDefinition | null {
+  private parseSignal(): SignalDefinition {
     const kwTok = this.advance(); // consume 'signal'
     const startRange = kwTok.range;
 
@@ -616,47 +575,28 @@ class Parser {
       ...(structArgs ? { structArgs: true } : {}),
       parameters,
       range: this.makeRange(startRange, endRange),
-      fileUri: this.fileUri,
     };
   }
 
-  // ── Input ──────────────────────────────────────────────────────
+  // ── Input / global ─────────────────────────────────────────────
 
-  private parseInput(attributes: Attribute[]): InputDefinition | null {
-    const kwTok = this.advance(); // consume 'input'
+  private parseAnonymousFieldBlock(kind: 'input' | 'global'): InputDefinition | GlobalDefinition {
+    const kwTok = this.advance();
     const startRange = kwTok.range;
 
     const fields = this.parseFieldBlock();
     const endRange = this.prevRange();
 
     return {
-      kind: 'input',
+      kind,
       fields,
       range: this.makeRange(startRange, endRange),
-      fileUri: this.fileUri,
-    };
-  }
-
-  // ── Global ─────────────────────────────────────────────────────
-
-  private parseGlobal(attributes: Attribute[]): GlobalDefinition | null {
-    const kwTok = this.advance(); // consume 'global'
-    const startRange = kwTok.range;
-
-    const fields = this.parseFieldBlock();
-    const endRange = this.prevRange();
-
-    return {
-      kind: 'global',
-      fields,
-      range: this.makeRange(startRange, endRange),
-      fileUri: this.fileUri,
     };
   }
 
   // ── Asset ──────────────────────────────────────────────────────
 
-  private parseAsset(attributes: Attribute[]): TypeDefinition | null {
+  private parseAsset(): TypeDefinition {
     const kwTok = this.advance(); // consume 'asset'
     const startRange = kwTok.range;
 
@@ -672,7 +612,6 @@ class Parser {
       fields: [],
       enumMembers: [],
       range: this.makeRange(startRange, endRange),
-      fileUri: this.fileUri,
     };
   }
 
@@ -701,7 +640,6 @@ class Parser {
         name,
         size,
         range: this.makeRange(startRange, this.prevRange()),
-        fileUri: this.fileUri,
       };
     }
 
@@ -721,7 +659,6 @@ class Parser {
         name,
         underlyingType,
         range: this.makeRange(startRange, this.prevRange()),
-        fileUri: this.fileUri,
       };
     }
 
@@ -740,7 +677,6 @@ class Parser {
         size,
         ...(table ? { table: true } : {}),
         range: this.makeRange(startRange, this.prevRange()),
-        fileUri: this.fileUri,
       };
     }
 
@@ -752,11 +688,10 @@ class Parser {
       importKind: 'type',
       name,
       range: this.makeRange(startRange, this.prevRange()),
-      fileUri: this.fileUri,
     };
   }
 
-  private parseOptionalImportSize(): number | undefined {
+  private parseOptionalImportSize(): number | null | undefined {
     if (!this.match(TokenType.punctuation, '(')) return undefined;
     const numTok = this.expect(TokenType.number);
     this.expect(TokenType.punctuation, ')');
@@ -765,7 +700,7 @@ class Parser {
 
   // ── Using ──────────────────────────────────────────────────────
 
-  private parseUsing(): ImportDefinition | null {
+  private parseUsing(): ImportDefinition {
     const kwTok = this.advance(); // consume 'using'
     const startRange = kwTok.range;
 
@@ -777,13 +712,12 @@ class Parser {
       importKind: 'using',
       name,
       range: this.makeRange(startRange, this.prevRange()),
-      fileUri: this.fileUri,
     };
   }
 
   // ── Pragma ─────────────────────────────────────────────────────
 
-  private parsePragma(): PragmaDefinition | null {
+  private parsePragma(): PragmaDefinition {
     const kwTok = this.advance(); // consume '#pragma'
     const startRange = kwTok.range;
 
@@ -800,13 +734,12 @@ class Parser {
       key,
       value,
       range: this.makeRange(startRange, endRange),
-      fileUri: this.fileUri,
     };
   }
 
   // ── Define ─────────────────────────────────────────────────────
 
-  private parseDefine(): DefineDefinition | null {
+  private parseDefine(): DefineDefinition {
     const kwTok = this.advance(); // consume '#define'
     const startRange = kwTok.range;
 
@@ -820,7 +753,6 @@ class Parser {
       name,
       value: numValue,
       range: this.makeRange(startRange, endRange),
-      fileUri: this.fileUri,
     };
   }
 
@@ -924,7 +856,6 @@ class Parser {
       typeRef,
       attributes: [...modifierAttrs, ...attributes],
       range: this.makeRange(startRange, endRange),
-      fileUri: this.fileUri,
     };
   }
 
@@ -957,7 +888,7 @@ class Parser {
       }
       this.advance();
 
-      let value: number | undefined;
+      let value: number | null | undefined;
       if (this.match(TokenType.punctuation, '=')) {
         const numTok = this.expect(TokenType.number);
         value = this.parseNumericValue(numTok.value);
@@ -970,7 +901,6 @@ class Parser {
         name: nameTok.value,
         value,
         range: this.makeRange(nameTok.range, endRange),
-        fileUri: this.fileUri,
       });
 
       // Comma separator (optional before `}`)
@@ -1038,7 +968,6 @@ class Parser {
         name: nameTok.value,
         typeRef,
         range: this.makeRange(paramStart, this.prevRange()),
-        fileUri: this.fileUri,
       });
 
       if (!this.match(TokenType.punctuation, ',')) {
@@ -1092,7 +1021,7 @@ class Parser {
     }
 
     // Array size: [N] (for array<T>[N] or bitset[N])
-    let arraySize: number | undefined;
+    let arraySize: number | null | undefined;
     if (this.match(TokenType.punctuation, '[')) {
       const sizeTok = this.expect(TokenType.number);
       arraySize = this.parseNumericValue(sizeTok.value);
@@ -1261,18 +1190,19 @@ class Parser {
 
   // ── Numeric helpers ────────────────────────────────────────────
 
-  /** Parse a numeric string (int, float, hex) into a number. */
-  private parseNumericValue(raw: string): number {
+  /** Preserve incomplete numeric tokens as null instead of NaN. */
+  private parseNumericValue(raw: string): number | null {
     const sign = raw.startsWith('-') ? -1 : 1;
     const unsigned = sign < 0 ? raw.substring(1) : raw;
-
+    let value: number;
     if (unsigned.startsWith('0x') || unsigned.startsWith('0X')) {
-      return sign * parseInt(unsigned, 16);
+      value = sign * parseInt(unsigned, 16);
+    } else if (unsigned.includes('.')) {
+      value = sign * parseFloat(unsigned);
+    } else {
+      value = sign * parseInt(unsigned, 10);
     }
-    if (unsigned.includes('.')) {
-      return sign * parseFloat(unsigned);
-    }
-    return sign * parseInt(unsigned, 10);
+    return Number.isNaN(value) ? null : value;
   }
 }
 

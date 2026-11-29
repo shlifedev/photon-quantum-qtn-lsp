@@ -41,7 +41,7 @@ VS and Rider include a private Node.js runtime for QTN IntelliSense. No separate
 For local Node-based development, use Node.js 22.23.3 to match CI. VS and Rider builds download checksum-pinned Node.js 22.23.3 binaries; packaged extensions are larger because they include the runtime. See [runtime packaging and verification](docs/RUNTIME_PACKAGING.md).
 
 ```bash
-bash scripts/build.sh all        # sync + test + build VSCode and Rider
+bash scripts/build.sh all        # verify + build and check VSCode and Rider packages
 bash scripts/build.sh vscode     # VSCode extension only
 bash scripts/build.sh jetbrains  # JetBrains plugin only
 ```

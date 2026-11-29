@@ -27,14 +27,22 @@ import { buildEventDetail, buildSignalDetail, buildTypeDefinitionDetail, formatT
 
 // Symbol information for types, constants, and definitions
 export interface SymbolInfo {
-  name: string;
-  kind: SymbolKind;
-  location: Location;
-  detail: string;
-  children: SymbolInfo[];
-  source: 'builtin' | 'user' | 'import';
-  declarations?: Location[];
+  readonly name: string;
+  readonly kind: SymbolKind;
+  readonly location: Location;
+  readonly detail: string;
+  readonly children: readonly SymbolInfo[];
+  readonly source: 'builtin' | 'user' | 'import';
+  readonly declarations?: readonly Location[];
 }
+
+type UserDefinitionKind = Exclude<Definition['kind'], 'import' | 'using' | 'pragma'>;
+interface UserDeclaration {
+  kind: UserDefinitionKind;
+  symbol: SymbolInfo;
+}
+
+export type SymbolIndex = Pick<SymbolTable, 'types' | 'constants' | 'imports' | 'lookup' | 'fuzzySearch' | 'values'>;
 
 interface SearchEntry {
   lowerName: string;
@@ -103,19 +111,27 @@ function createLocation(fileUri: string, sourceRange: SourceRange): Location {
 
 // Symbol Table class
 export class SymbolTable {
-  types: Map<string, SymbolInfo> = new Map();
-  constants: Map<string, SymbolInfo> = new Map();
-  imports: ImportDefinition[] = [];
-  private typeSearchEntries: SearchEntry[] = [];
-  private constantSearchEntries: SearchEntry[] = [];
+  private readonly typeSymbols = new Map<string, SymbolInfo>();
+  private readonly constantSymbols = new Map<string, SymbolInfo>();
+  private readonly importedDefinitions: ImportDefinition[] = [];
+  private searchEntries: SearchEntry[] = [];
   private searchCacheDirty = true;
-  private userDeclarations = new Map<string, SymbolInfo[]>();
+  private readonly userDeclarations = new Map<string, [UserDeclaration, ...UserDeclaration[]]>();
+
+  get types(): ReadonlyMap<string, SymbolInfo> { return this.typeSymbols; }
+  get constants(): ReadonlyMap<string, SymbolInfo> { return this.constantSymbols; }
+  get imports(): readonly ImportDefinition[] { return this.importedDefinitions; }
+
+  *values(): IterableIterator<SymbolInfo> {
+    yield* this.typeSymbols.values();
+    yield* this.constantSymbols.values();
+  }
 
   // Build symbol table from parsed QTN document
   buildFromDocument(doc: QtnDocument): void {
-    this.types.clear();
-    this.constants.clear();
-    this.imports = [];
+    this.typeSymbols.clear();
+    this.constantSymbols.clear();
+    this.importedDefinitions.length = 0;
     this.userDeclarations.clear();
     this.invalidateSearchCache();
 
@@ -143,29 +159,27 @@ export class SymbolTable {
       case 'flags':
       case 'union':
       case 'asset':
-        this.processTypeDefinition(def as TypeDefinition, fileUri);
+        this.processTypeDefinition(def, fileUri);
         break;
       case 'event':
-        this.processEventDefinition(def as EventDefinition, fileUri);
+        this.processEventDefinition(def, fileUri);
         break;
       case 'signal':
-        this.processSignalDefinition(def as SignalDefinition, fileUri);
+        this.processSignalDefinition(def, fileUri);
         break;
       case 'input':
-        this.processInputDefinition(def as InputDefinition, fileUri);
-        break;
       case 'global':
-        this.processGlobalDefinition(def as GlobalDefinition, fileUri);
+        this.processFieldBlock(def, fileUri);
         break;
       case 'import':
-        this.imports.push(def as ImportDefinition);
-        this.processImportDefinition(def as ImportDefinition, fileUri);
+        this.importedDefinitions.push(def);
+        this.processImportDefinition(def, fileUri);
         break;
       case 'using':
-        this.imports.push(def as ImportDefinition);
+        this.importedDefinitions.push(def);
         break;
       case 'define':
-        this.processDefineDefinition(def as DefineDefinition, fileUri);
+        this.processDefineDefinition(def, fileUri);
         break;
       case 'pragma':
         // Skip pragma definitions - they don't create symbols
@@ -188,7 +202,7 @@ export class SymbolTable {
       source: 'import',
     };
 
-    this.types.set(def.name, symbol);
+    this.typeSymbols.set(def.name, symbol);
   }
 
   private importKindToSymbolKind(kind: ImportDefinition['importKind']): SymbolKind {
@@ -207,7 +221,7 @@ export class SymbolTable {
 
   private buildImportDetail(def: ImportDefinition): string {
     if (def.importKind === 'struct' && def.size !== undefined) {
-      return `import struct (${def.size})`;
+      return `import struct (${def.size ?? ''})`;
     }
     if (def.importKind === 'enum' && def.underlyingType) {
       return `import enum (${def.underlyingType})`;
@@ -217,58 +231,41 @@ export class SymbolTable {
 
   // Process type definition (component, struct, enum, flags, union, asset)
   private processTypeDefinition(def: TypeDefinition, fileUri: string): void {
-    const children: SymbolInfo[] = [];
-
-    // Add fields as children (for struct, component, union)
-    if (def.fields && def.fields.length > 0) {
-      for (const field of def.fields) {
-        children.push(this.createFieldSymbol(field, fileUri));
-      }
-    }
-
-    // Add enum members as children (for enum, flags)
-    if (def.enumMembers && def.enumMembers.length > 0) {
-      for (const member of def.enumMembers) {
-        children.push(this.createEnumMemberSymbol(member, fileUri));
-      }
-    }
+    const children = [
+      ...def.fields.map(field => this.createFieldSymbol(field, fileUri)),
+      ...def.enumMembers.map(member => this.createEnumMemberSymbol(member, fileUri)),
+    ];
 
     const detail = buildTypeDefinitionDetail(def);
 
     const symbol: SymbolInfo = {
       name: def.name,
       kind: nodeKindToSymbolKind(def.kind),
-      location: createLocation(fileUri, def.nameRange ?? def.range),
+      location: createLocation(fileUri, def.nameRange),
       detail,
       children,
       source: 'user',
     };
 
-    this.addUserSymbol(symbol);
+    this.addUserSymbol(def.kind, symbol);
   }
 
   // Process event definition
   private processEventDefinition(def: EventDefinition, fileUri: string): void {
-    const children: SymbolInfo[] = [];
-
-    if (def.fields && def.fields.length > 0) {
-      for (const field of def.fields) {
-        children.push(this.createFieldSymbol(field, fileUri));
-      }
-    }
+    const children = def.fields.map(field => this.createFieldSymbol(field, fileUri));
 
     const detail = buildEventDetail(def);
 
     const symbol: SymbolInfo = {
       name: def.name,
       kind: SymbolKind.Event,
-      location: createLocation(fileUri, def.nameRange ?? def.range),
+      location: createLocation(fileUri, def.nameRange),
       detail,
       children,
       source: 'user',
     };
 
-    this.addUserSymbol(symbol);
+    this.addUserSymbol(def.kind, symbol);
   }
 
   // Process signal definition
@@ -279,57 +276,26 @@ export class SymbolTable {
     const symbol: SymbolInfo = {
       name: def.name,
       kind: SymbolKind.Function,
-      location: createLocation(fileUri, def.nameRange ?? def.range),
+      location: createLocation(fileUri, def.nameRange),
       detail,
       children,
       source: 'user',
     };
 
-    this.addUserSymbol(symbol, false);
+    this.addUserSymbol(def.kind, symbol);
   }
 
-  // Process input definition
-  private processInputDefinition(def: InputDefinition, fileUri: string): void {
-    const children: SymbolInfo[] = [];
-
-    if (def.fields && def.fields.length > 0) {
-      for (const field of def.fields) {
-        children.push(this.createFieldSymbol(field, fileUri));
-      }
-    }
-
+  private processFieldBlock(def: InputDefinition | GlobalDefinition, fileUri: string): void {
     const symbol: SymbolInfo = {
-      name: 'input',
-      kind: SymbolKind.Interface,
+      name: def.kind,
+      kind: nodeKindToSymbolKind(def.kind),
       location: createLocation(fileUri, def.range),
-      detail: 'input',
-      children,
+      detail: def.kind,
+      children: def.fields.map(field => this.createFieldSymbol(field, fileUri)),
       source: 'user',
     };
 
-    this.addUserSymbol(symbol);
-  }
-
-  // Process global definition
-  private processGlobalDefinition(def: GlobalDefinition, fileUri: string): void {
-    const children: SymbolInfo[] = [];
-
-    if (def.fields && def.fields.length > 0) {
-      for (const field of def.fields) {
-        children.push(this.createFieldSymbol(field, fileUri));
-      }
-    }
-
-    const symbol: SymbolInfo = {
-      name: 'global',
-      kind: SymbolKind.Namespace,
-      location: createLocation(fileUri, def.range),
-      detail: 'global',
-      children,
-      source: 'user',
-    };
-
-    this.addUserSymbol(symbol);
+    this.addUserSymbol(def.kind, symbol);
   }
 
   // Process #define constant
@@ -338,29 +304,28 @@ export class SymbolTable {
       name: def.name,
       kind: SymbolKind.Constant,
       location: createLocation(fileUri, def.range),
-      detail: `#define ${def.name} = ${def.value}`,
+      detail: `#define ${def.name}${def.value === null ? '' : ` = ${def.value}`}`,
       children: [],
       source: 'user',
     };
 
-    this.addUserSymbol(symbol, false, this.constants);
+    this.addUserSymbol(def.kind, symbol);
   }
 
   /** Keep every declaration; aggregate members for types split across files. */
-  private addUserSymbol(symbol: SymbolInfo, mergeChildren = true, target = this.types): void {
-    const key = `${target === this.constants ? 'constant' : 'type'}:${symbol.name}`;
-    const parts = this.userDeclarations.get(key) ?? [];
-    parts.push(symbol);
-    parts.sort((a, b) => compareLocations(a.location, b.location));
-    this.userDeclarations.set(key, parts);
-    const first = parts[0];
-    target.set(symbol.name, {
-      ...first,
-      declarations: parts.map(part => part.location),
-      children: mergeChildren
-        ? parts.filter(part => part.kind === first.kind).flatMap(part => part.children)
-        : first.children,
-    });
+  private addUserSymbol(kind: UserDefinitionKind, symbol: SymbolInfo): void {
+    const key = `${kind === 'define' ? 'constant' : 'type'}:${symbol.name}`;
+    const declaration = { kind, symbol };
+    let parts = this.userDeclarations.get(key);
+    if (parts) {
+      parts.push(declaration);
+    } else {
+      parts = [declaration];
+      this.userDeclarations.set(key, parts);
+    }
+    parts.sort((a, b) => compareLocations(a.symbol.location, b.symbol.location));
+    const target = kind === 'define' ? this.constantSymbols : this.typeSymbols;
+    target.set(symbol.name, aggregateDeclarations(parts));
   }
 
   // Create field symbol
@@ -378,7 +343,7 @@ export class SymbolTable {
 
   // Create enum member symbol
   private createEnumMemberSymbol(member: EnumMemberDefinition, fileUri: string): SymbolInfo {
-    const valueStr = member.value !== undefined ? ` = ${member.value}` : '';
+    const valueStr = member.value === undefined ? '' : member.value === null ? ' =' : ` = ${member.value}`;
     return {
       name: member.name,
       kind: SymbolKind.EnumMember,
@@ -409,34 +374,16 @@ export class SymbolTable {
       const symbol = this.createBuiltinSymbol(builtin);
       // Don't overwrite user-defined types
       if (!this.types.has(symbol.name)) {
-        this.types.set(symbol.name, symbol);
+        this.typeSymbols.set(symbol.name, symbol);
       }
     }
   }
 
   // Create symbol from builtin type info
   private createBuiltinSymbol(builtin: BuiltinTypeInfo): SymbolInfo {
-    let kind: SymbolKind;
-    switch (builtin.category) {
-      case 'primitive':
-        kind = SymbolKind.Struct;
-        break;
-      case 'quantum':
-        kind = SymbolKind.Class;
-        break;
-      case 'collection':
-        kind = SymbolKind.Class;
-        break;
-      case 'special':
-        kind = SymbolKind.Class;
-        break;
-      default:
-        kind = SymbolKind.Class;
-    }
-
     return {
       name: builtin.name,
-      kind,
+      kind: builtin.category === 'primitive' ? SymbolKind.Struct : SymbolKind.Class,
       location: {
         uri: 'builtin://',
         range: { start: { line: 0, character: 0 }, end: { line: 0, character: 0 } },
@@ -459,25 +406,7 @@ export class SymbolTable {
     const lowerQuery = query.toLowerCase();
     const results: Array<{ symbol: SymbolInfo; score: number }> = [];
 
-    // Search in types
-    for (const entry of this.typeSearchEntries) {
-      let score = 0;
-
-      if (entry.lowerName === lowerQuery) {
-        score = 3; // Exact match
-      } else if (entry.lowerName.startsWith(lowerQuery)) {
-        score = 2; // Prefix match
-      } else if (entry.lowerName.includes(lowerQuery)) {
-        score = 1; // Contains match
-      }
-
-      if (score > 0) {
-        results.push({ symbol: entry.symbol, score });
-      }
-    }
-
-    // Search in constants
-    for (const entry of this.constantSearchEntries) {
+    for (const entry of this.searchEntries) {
       let score = 0;
 
       if (entry.lowerName === lowerQuery) {
@@ -509,21 +438,7 @@ export class SymbolTable {
       return;
     }
 
-    this.typeSearchEntries = [];
-    for (const [name, symbol] of this.types) {
-      this.typeSearchEntries.push({
-        lowerName: name.toLowerCase(),
-        symbol,
-      });
-    }
-
-    this.constantSearchEntries = [];
-    for (const [name, symbol] of this.constants) {
-      this.constantSearchEntries.push({
-        lowerName: name.toLowerCase(),
-        symbol,
-      });
-    }
+    this.searchEntries = [...this.values()].map(symbol => ({ lowerName: symbol.name.toLowerCase(), symbol }));
 
     this.searchCacheDirty = false;
   }
@@ -531,6 +446,18 @@ export class SymbolTable {
   private invalidateSearchCache(): void {
     this.searchCacheDirty = true;
   }
+}
+
+function aggregateDeclarations(parts: readonly [UserDeclaration, ...UserDeclaration[]]): SymbolInfo {
+  const first = parts[0];
+  const mergeChildren = first.kind !== 'signal' && first.kind !== 'define';
+  return {
+    ...first.symbol,
+    declarations: parts.map(part => part.symbol.location),
+    children: mergeChildren
+      ? parts.filter(part => part.kind === first.kind).flatMap(part => part.symbol.children)
+      : first.symbol.children,
+  };
 }
 
 function compareLocations(a: Location, b: Location): number {

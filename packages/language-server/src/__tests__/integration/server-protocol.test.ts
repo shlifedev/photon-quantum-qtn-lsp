@@ -11,39 +11,22 @@
 // workspaceSymbol correctly — the integration contract, validated once.
 
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
-import * as path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import type { ProtocolConnection } from 'vscode-languageserver-protocol/node';
+import { createServerSession, completionLabels } from './server-session.js';
 import {
-  createProtocolConnection,
-  StreamMessageReader,
-  StreamMessageWriter,
-  type ProtocolConnection,
-} from 'vscode-languageserver-protocol/node';
-import {
-  InitializeRequest,
-  InitializedNotification,
   DidOpenTextDocumentNotification,
   CompletionRequest,
   HoverRequest,
   DefinitionRequest,
   DocumentSymbolRequest,
   WorkspaceSymbolRequest,
-  ShutdownRequest,
-  ExitNotification,
   PublishDiagnosticsNotification,
-  type CompletionItem,
-  type CompletionList,
   type PublishDiagnosticsParams,
   type Hover,
   type Location,
   type DocumentSymbol,
   type SymbolInformation,
 } from 'vscode-languageserver-protocol';
-
-const here = path.dirname(fileURLToPath(import.meta.url));
-// src/__tests__/integration -> src/__tests__ -> src -> package root -> out/server.js
-const serverPath = process.env.QTN_TEST_SERVER ?? path.resolve(here, '../../../out/server.js');
 
 const DOC_URI = 'file:///virtual/test.qtn';
 const SOURCE = `enum WeaponType { Sword, Bow }
@@ -62,27 +45,13 @@ signal OnHit(EntityRef target);
 // 4:   WeaponType Weapon;
 // 7: signal OnHit(EntityRef target);
 
-let child: ChildProcessWithoutNullStreams;
+let session: ReturnType<typeof createServerSession>;
 let connection: ProtocolConnection;
 
-function completionLabels(result: CompletionItem[] | CompletionList | null): string[] {
-  if (!result) return [];
-  const items = Array.isArray(result) ? result : result.items;
-  return items.map((i) => i.label);
-}
-
 beforeAll(async () => {
-  child = spawn(process.execPath, [serverPath, '--stdio'], { stdio: 'pipe' });
-  // Exit 알림 직후 서버가 죽으면 stdin으로의 비동기 write가 EPIPE를 던질 수 있다.
-  // unhandled rejection으로 vitest가 실패하지 않도록 삼킨다 (teardown 경쟁 — flaky 방지).
-  child.stdin.on('error', () => {});
-  connection = createProtocolConnection(
-    new StreamMessageReader(child.stdout),
-    new StreamMessageWriter(child.stdin),
-  );
-  connection.listen();
-
-  const init = await connection.sendRequest(InitializeRequest.type, {
+  session = createServerSession();
+  connection = session.connection;
+  const init = await session.initialize({
     processId: process.pid,
     rootUri: null,
     capabilities: {},
@@ -97,21 +66,13 @@ beforeAll(async () => {
   expect(init.capabilities.definitionProvider).toBeTruthy();
   expect(init.capabilities.hoverProvider).toBeTruthy();
 
-  connection.sendNotification(InitializedNotification.type, {});
   connection.sendNotification(DidOpenTextDocumentNotification.type, {
     textDocument: { uri: DOC_URI, languageId: 'qtn', version: 1, text: SOURCE },
   });
 });
 
 afterAll(async () => {
-  try {
-    await connection.sendRequest(ShutdownRequest.type, undefined);
-    await connection.sendNotification(ExitNotification.type);
-  } catch {
-    // ignore — we kill the process below regardless
-  }
-  connection?.dispose();
-  child?.kill();
+  await session?.stop();
 });
 
 describe('LSP protocol (real server.js over stdio)', () => {

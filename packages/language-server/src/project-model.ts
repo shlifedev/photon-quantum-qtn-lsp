@@ -4,7 +4,7 @@
 import { Location } from 'vscode-languageserver';
 import { QtnDocument } from './ast.js';
 import { parse } from './parser.js';
-import { SymbolTable, SymbolInfo } from './symbol-table.js';
+import { SymbolTable, SymbolInfo, SymbolIndex } from './symbol-table.js';
 import { normalizeUri } from './uri-utils.js';
 
 /**
@@ -46,7 +46,6 @@ export class ProjectModel {
       // so the LSP server doesn't crash.
       doc = {
         uri,
-        version: 0,
         definitions: [],
         parseErrors: [{
           message: `Internal parser error: ${e instanceof Error ? e.message : String(e)}`,
@@ -86,7 +85,7 @@ export class ProjectModel {
    * Get all documents in the project.
    * @returns Map of URI -> QtnDocument
    */
-  getAllDocuments(): Map<string, QtnDocument> {
+  getAllDocuments(): ReadonlyMap<string, QtnDocument> {
     return this.documents;
   }
 
@@ -98,19 +97,7 @@ export class ProjectModel {
   getAllSymbols(): SymbolInfo[] {
     this.ensureSymbolTableFresh();
 
-    const symbols: SymbolInfo[] = [];
-
-    // Collect all type symbols
-    for (const symbol of this.symbolTable.types.values()) {
-      symbols.push(symbol);
-    }
-
-    // Collect all constant symbols
-    for (const symbol of this.symbolTable.constants.values()) {
-      symbols.push(symbol);
-    }
-
-    return symbols;
+    return [...this.symbolTable.values()];
   }
 
   /**
@@ -126,15 +113,15 @@ export class ProjectModel {
   /** All declaration sites, in deterministic file/position order. */
   findDefinitions(name: string): Location[] {
     const symbol = this.getSymbolTable().lookup(name);
-    return symbol?.source === 'user' ? symbol.declarations ?? [symbol.location] : [];
+    return symbol?.source === 'user' ? [...symbol.declarations ?? [symbol.location]] : [];
   }
 
   /**
    * Get the symbol table for direct access by handlers.
    * Rebuilds the symbol table if it's marked as dirty.
-   * @returns The SymbolTable instance
+   * @returns A read-only symbol index
    */
-  getSymbolTable(): SymbolTable {
+  getSymbolTable(): SymbolIndex {
     this.ensureSymbolTableFresh();
     return this.symbolTable;
   }

@@ -11,7 +11,7 @@ npm run setup
 npm run doctor
 ```
 
-nvm은 선택 사항이다. 다른 Node 관리 도구를 사용하면 `.nvmrc`의 버전을 선택한다. `setup`은 루트·언어 서버·VSCode 패키지의 lockfile로 의존성을 설치하고 문법을 동기화한다. 의존성이 바뀌지 않았다면 매 작업마다 다시 설치할 필요는 없다.
+nvm은 선택 사항이다. 다른 Node 관리 도구를 사용하면 `.nvmrc`의 버전을 선택한다. `setup`은 루트·언어 서버·VSCode 패키지의 lockfile로 의존성을 설치하고 문법과 언어 설정을 동기화한다. 의존성이 바뀌지 않았다면 매 작업마다 다시 설치할 필요는 없다.
 
 `doctor`는 현재 Node, npm 실행 경로, 세 패키지의 직접 의존성 버전과 lockfile 일치 여부를 확인한다. 누락·오래된 의존성은 실패와 복구 명령으로 표시한다. 지원 범위 내지만 CI와 다른 Node는 경고한다. 설치·동기화·소스 수정은 하지 않는다. 모든 전이 의존성의 무결성이나 네이티브 툴체인을 검사하는 명령은 아니다.
 
@@ -21,8 +21,8 @@ Rider 빌드는 JDK 21, Visual Studio 빌드는 Windows와 VS 빌드 도구가 �
 
 | 명령 | 수행하는 검증 |
 |---|---|
-| `npm run verify -- --profile quick` | 환경, 문법 복사본 일치, 소스·테스트 타입 검사, LSP 단위 테스트 |
-| `npm run verify` | 환경 + 기존 `npm test` 전체: 문법 일치, 타입, 개발/런타임 도구, LSP 단위·stdio 통합, TextMate 단위·스냅샷 |
+| `npm run verify -- --profile quick` | 환경, 문법·언어 설정 복사본 일치, 소스·테스트 타입 검사, LSP 단위 테스트 |
+| `npm run verify` | 환경 + 기존 `npm test` 전체: 문법·언어 설정 일치, 타입, 개발/런타임 도구, LSP 단위·stdio 통합, TextMate 단위·스냅샷 |
 | `npm run verify -- --profile package` | 전체 검증 + 새 VSIX 빌드 + VSIX에서 추출한 서버의 LSP 응답 |
 | `npm run test:tools` | 검증 하네스와 런타임 패키징 도구의 테스트 |
 
@@ -45,6 +45,8 @@ npm --silent run verify -- --profile quick --json
 
 `--json`은 단계 출력을 터미널에서 숨기고 최종 JSON을 stdout에 출력한다. 자세한 출력은 로그에 남는다. CI도 `npm run verify`를 사용하고, 성공·실패 여부와 관계없이 만들어진 보고서와 로그를 아티팩트로 보관한다. 로컬 통과를 원격 CI 완료로 해석하지 않는다.
 
+Docker의 `scripts/build.sh test`와 `all`도 같은 `npm run verify`를 실행한다. 검증 전에 문법이나 언어 설정을 덮어쓰지 않으므로 복사본이 다르면 실패한다. 원본을 수정한 뒤 `npm run sync-grammar` 또는 `scripts/build.sh sync`로 먼저 동기화한다. `all`은 세 Node 패키지의 의존성을 한 번씩 설치하고, VSCode 패키징에서 만든 공유 서버 번들을 Rider 빌드에도 사용한다. 두 패키지는 각각 실제 산출물 검사를 거친다.
+
 `quick`에는 stdio 통합·TextMate 테스트가 없다. 문법 수정 후에는 관련 문법 테스트를 직접 실행하거나 `full`을 사용한다. `package`도 실제 VSCode Extension Host 화면, Rider UI, Visual Studio UI를 실행하지 않는다. 해당 검증은 별도로 수행하고 범위를 명시한다.
 
 ## 변경 종류에 맞는 재현
@@ -63,6 +65,8 @@ npm --silent run verify -- --profile quick --json
 프로토콜 테스트는 실행 전에 서버를 컴파일한다. 직접 `out/server.js`를 띄운 실험은 최신 소스로 다시 빌드했는지 확인한다. 디스크 읽기 경합은 `project-file-loader.test.ts`, 분할 선언은 `partial-declarations.test.ts`를 참고한다. 고정 sleep보다 결과를 기다리는 assertion이나 제어 가능한 읽기 Promise를 사용한다.
 
 문법의 스코프 매핑·예제는 [QTN_GRAMMAR_GUIDE.md](QTN_GRAMMAR_GUIDE.md)에 있다. 항상 공유 원본을 고친 뒤 동기화한다. 스냅샷 변경은 의도한 토큰 차이를 확인하고 반영한다.
+
+주석·괄호·자동 닫기·접기 설정의 원본은 `packages/shared/language-configuration.json`이다. `sync-grammar`와 `check:grammar`가 이 파일의 VSCode·Visual Studio 복사본도 관리한다. 패키지 검사도 동봉된 설정을 shared 원본과 비교한다.
 
 ## 로컬 스킬
 
