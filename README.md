@@ -8,6 +8,8 @@ Syntax highlighting and Language Server support for Photon Quantum3 DSL (`.qtn`)
 
 Supports **VSCode**, **JetBrains Rider**, and **Visual Studio 2022**.
 
+See the [changelog](CHANGELOG.md) for Quantum 3.1 support, fixes, and compatibility notes.
+
 ## Supported IDEs
 
 | IDE | Version |

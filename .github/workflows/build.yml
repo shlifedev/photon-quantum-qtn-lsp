@@ -318,7 +318,7 @@ jobs:
         env:
           PUBLISH_TOKEN: ${{ secrets.JETBRAINS_PUBLISH_TOKEN }}
         run: |
-          curl --fail --show-error --silent \
+          curl --fail-with-body --show-error --silent \
             --header "Authorization: Bearer $PUBLISH_TOKEN" \
             -F xmlId=com.qtn.syntax-highlighting \
             -F file=@release/QtnLSP-jetbrains.zip \
@@ -346,9 +346,11 @@ jobs:
         working-directory: packages/vs-extension
         shell: pwsh
         run: |
-          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
-          $vsdir = & $vswhere -latest -property installationPath
-          $publisher = Join-Path $vsdir 'VSSDK\VisualStudioIntegration\Tools\Bin\VsixPublisher.exe'
+          $toolsVersion = '18.11.1098'
+          nuget install Microsoft.VSSDK.BuildTools -Version $toolsVersion `
+            -Source https://api.nuget.org/v3/index.json -OutputDirectory $env:RUNNER_TEMP -NonInteractive
+          if ($LASTEXITCODE -ne 0) { throw "Failed to install pinned VSIX publishing tools" }
+          $publisher = Join-Path $env:RUNNER_TEMP "Microsoft.VSSDK.BuildTools.$toolsVersion/tools/vssdk/bin/VsixPublisher.exe"
           if (-not (Test-Path $publisher)) { throw "VsixPublisher.exe not found at $publisher" }
           & $publisher publish `
             -payload "..\..\release\QtnLSP-vs.vsix" `

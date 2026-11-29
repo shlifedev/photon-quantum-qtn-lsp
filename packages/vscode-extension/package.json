@@ -53,7 +53,7 @@
     }
   },
   "scripts": {
-    "vscode:prepublish": "npm run sync-grammar && npm run compile && npm run webpack",
+    "vscode:prepublish": "npm --prefix ../.. run check:release-notes && npm run sync-grammar && npm run compile && npm run webpack",
     "compile": "npm --prefix ../.. run compile",
     "webpack": "npm --prefix ../.. run webpack",
     "test": "vscode-tmgrammar-test -g syntaxes/qtn.tmLanguage.json \"tests/unit/*.test\"",

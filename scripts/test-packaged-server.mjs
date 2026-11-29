@@ -6,7 +6,34 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { unzipSync } from 'fflate';
+import { marked } from 'marked';
+import { latestRelease } from './sync-release-notes.mjs';
 import { executableName, platformsFor, root, verifyRuntime } from './prepare-node-runtime.mjs';
+
+async function verifyPackagedReleaseNotes(archive, kind) {
+  const changelog = (await fs.readFile(path.join(root, 'CHANGELOG.md'), 'utf8')).replace(/\r\n/g, '\n');
+  const release = latestRelease(changelog);
+  const files = unzipSync(await fs.readFile(archive), { filter: entry =>
+    /(^|\/)(changelog\.md|extension\.vsixmanifest)$/i.test(entry.name) ||
+    (kind === 'jetbrains' && /\/lib\/[^/]+\.jar$/.test(entry.name)) });
+  const text = bytes => new TextDecoder().decode(bytes).replace(/\r\n/g, '\n');
+  if (kind === 'jetbrains') {
+    const descriptors = Object.values(files).flatMap(jar => {
+      const descriptor = unzipSync(jar, { filter: entry => entry.name === 'META-INF/plugin.xml' })['META-INF/plugin.xml'];
+      return descriptor && text(descriptor).includes('<id>com.qtn.syntax-highlighting</id>') ? [text(descriptor)] : [];
+    });
+    assert.equal(descriptors.length, 1, 'Rider must include exactly one QTN plugin descriptor');
+    assert.ok(descriptors[0].includes(marked.parse(release.markdown, { async: false }).trim()), 'Rider change-notes are missing or stale');
+  } else {
+    const notes = Object.entries(files).find(([name]) => name.toLowerCase() === (kind === 'vscode' ? 'extension/changelog.md' : 'changelog.md'));
+    assert.ok(notes, `${kind} package must include CHANGELOG.md`);
+    assert.equal(text(notes[1]), changelog, `${kind} packaged changelog is stale`);
+    const manifest = text(files['extension.vsixmanifest']);
+    if (kind === 'vscode') assert.match(manifest, /Microsoft\.VisualStudio\.Services\.Content\.Changelog/, 'VSCode must expose its Changelog tab');
+    else assert.ok(manifest.includes(`/blob/v${release.version}/CHANGELOG.md</ReleaseNotes>`), 'VS ReleaseNotes must link to this release');
+  }
+  console.log(`PASS ${kind}: packaged release notes for ${release.version}`);
+}
 
 export async function unpackPackage(archive, kind, destination) {
   assert.ok(['vs', 'vscode', 'jetbrains'].includes(kind), `Unknown package kind: ${kind}`);
@@ -165,6 +192,7 @@ async function main() {
   if (!archive || options.some((option) => option !== '--inspect-only')) throw new Error('Usage: test-packaged-server.mjs vscode|vs|jetbrains <archive> [--inspect-only]');
   const temporary = await fs.mkdtemp(path.join(os.tmpdir(), 'qtn package 한글 '));
   try {
+    await verifyPackagedReleaseNotes(path.resolve(archive), kind);
     const server = await unpackPackage(path.resolve(archive), kind, temporary);
     console.log(`PASS ${kind}: package contents verified`);
     if (options.includes('--inspect-only')) return;

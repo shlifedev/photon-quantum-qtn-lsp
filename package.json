@@ -18,14 +18,17 @@
     "test:package": "node scripts/test-packaged-server.mjs",
     "sync-grammar": "node scripts/sync-grammar.mjs",
     "check:grammar": "node scripts/sync-grammar.mjs --check",
-    "test": "npm run check:grammar && npm run typecheck && npm run test:tools && npm --prefix packages/language-server test && npm --prefix packages/language-server run test:integration && npm --prefix packages/vscode-extension test && npm --prefix packages/vscode-extension run test:snap",
+    "test": "npm run check:grammar && npm run check:release-notes && npm run typecheck && npm run test:tools && npm --prefix packages/language-server test && npm --prefix packages/language-server run test:integration && npm --prefix packages/vscode-extension test && npm --prefix packages/vscode-extension run test:snap",
     "typecheck": "npm --prefix packages/language-server run typecheck && npm --prefix packages/vscode-extension run typecheck",
     "setup": "npm ci && npm --prefix packages/language-server ci && npm --prefix packages/vscode-extension ci && npm run sync-grammar",
     "doctor": "node scripts/dev/doctor.mjs",
-    "verify": "node scripts/dev/verify.mjs"
+    "verify": "node scripts/dev/verify.mjs",
+    "sync-release-notes": "node scripts/sync-release-notes.mjs",
+    "check:release-notes": "node scripts/sync-release-notes.mjs --check"
   },
   "devDependencies": {
     "fflate": "0.8.3",
+    "marked": "18.3.0",
     "tar": "7.5.22",
     "ts-loader": "^9.5.1",
     "webpack": "^5.89.0",

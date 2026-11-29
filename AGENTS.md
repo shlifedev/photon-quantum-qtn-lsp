@@ -49,6 +49,13 @@ Photon Quantum 3 `.qtn` DSL을 위한 공유 TypeScript 언어 서버와 TextMat
 - 컴파일러 진단·포매팅·rename 및 다른 에디터 지원은 별도 기능 요청에 따른다. 기존 타입 참조 semantic token은 구현되어 있다.
 - 대형 Unity 프로젝트 성능 측정은 현재 요청 범위에서 제외한다.
 
+## 변경 기록과 배포
+
+- 사용자에게 영향을 주는 변경은 커밋·푸시 전에 루트 `CHANGELOG.md`에 기능, 수정 사항, 호환성 제한을 사용자 관점으로 기록한다. 커밋 제목 목록만으로 대체하지 않는다.
+- `main` 배포는 `CHANGELOG.md`의 최상단 버전을 사용한다. 이미 태그가 다른 커밋에 예약된 버전은 재사용하지 않는다.
+- `npm run sync-release-notes`로 VSCode Changelog·README, Rider change-notes, Visual Studio 마켓 설명·ReleaseNotes를 갱신한다. 생성된 영역을 직접 편집하지 않는다.
+- `npm run check:release-notes`와 실제 패키지를 검증한다. 배포 성공, 마켓 심사 대기, 게시 실패를 구분해 보고한다. 절차는 [릴리스 가이드](docs/RELEASING.md)를 따른다.
+
 ## 저장소 로컬 스킬
 
 - [.agents/skills/qtn-development/SKILL.md](.agents/skills/qtn-development/SKILL.md): QTN 문법/LSP 수정 및 회귀 검증.
