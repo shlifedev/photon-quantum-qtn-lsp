@@ -237,3 +237,40 @@ describe('Partial declaration protocol response', () => {
     ]);
   });
 });
+
+describe('Quantum 3.1 protocol behavior', () => {
+  it('preserves declarations and navigates struct-signal parameters', async () => {
+    const uri = 'file:///virtual/quantum31.qtn';
+    const text = [
+      '#pragma module Combat',
+      'internal struct Damage { FP Amount; }',
+      'table component Health {',
+      '#ifdef SHIELD',
+      '  private GameTimer Cooldown;',
+      '#else',
+      '  public FP Shield;',
+      '#endif',
+      '  Damage Last;',
+      '}',
+      'signal struct OnDamage(Damage value);',
+    ].join('\n');
+    await connection.sendNotification(DidOpenTextDocumentNotification.type, {
+      textDocument: { uri, languageId: 'qtn', version: 1, text },
+    });
+    const symbols = await connection.sendRequest(DocumentSymbolRequest.type, { textDocument: { uri } });
+    expect(symbols).toEqual(expect.arrayContaining([
+      expect.objectContaining({ name: 'Health', children: [
+        expect.objectContaining({ name: 'Cooldown' }),
+        expect.objectContaining({ name: 'Shield' }),
+        expect.objectContaining({ name: 'Last' }),
+      ] }),
+      expect.objectContaining({ name: 'OnDamage' }),
+    ]));
+    const completion = await connection.sendRequest(CompletionRequest.type, { textDocument: { uri }, position: { line: 4, character: 2 } });
+    expect(completionLabels(completion)).toEqual(expect.arrayContaining(['GameTimer', 'CharacterJoint3D', 'EntityGroup']));
+    const hover = await connection.sendRequest(HoverRequest.type, { textDocument: { uri }, position: { line: 4, character: 12 } });
+    expect(JSON.stringify(hover)).toContain('Quantum.GameTimer');
+    const definition = await connection.sendRequest(DefinitionRequest.type, { textDocument: { uri }, position: { line: 10, character: 24 } });
+    expect(definition).toMatchObject({ uri, range: { start: { line: 1, character: 16 }, end: { line: 1, character: 22 } } });
+  });
+});

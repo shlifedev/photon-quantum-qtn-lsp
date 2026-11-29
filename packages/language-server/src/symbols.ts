@@ -165,7 +165,7 @@ function createDefinitionSymbol(def: Definition): DocumentSymbol {
         kind: SymbolKind.Function,
         range,
         selectionRange,
-        detail: `(${paramTypes})`,
+        detail: `${signalDef.structArgs ? 'signal struct' : ''}(${paramTypes})`,
         children: signalDef.parameters.map((parameter) => createParameterSymbol(parameter)),
       };
     }

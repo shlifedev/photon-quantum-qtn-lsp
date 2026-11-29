@@ -31,7 +31,11 @@ export const KEYWORDS = new Set([
   'has', 'not', 'any', 'list', 'dictionary', 'typeof', 'using', 'singleton',
   'qstringutf8', 'QStringUtf8', 'qstring', 'QString', 'client', 'server',
   'enum_count', 'hash_set', 'ref', 'set', 'PlayerRef',
+  'table', 'public', 'internal', 'private',
 ]);
+
+export const CONDITIONAL_DIRECTIVES = new Set(['#ifdef', '#ifndef', '#else', '#endif']);
+const DIRECTIVES = new Set(['#pragma', '#define', ...CONDITIONAL_DIRECTIVES]);
 
 // Single-character punctuation
 const PUNCTUATION_SINGLE = new Set([
@@ -313,56 +317,28 @@ class Lexer {
     };
   }
 
-  // Special handling for # (check for #pragma or #define)
   private readHashOrDirective(): QtnToken {
     const start = this.currentPosition();
-    const ch = this.current();
 
-    // Peek ahead for "pragma" or "define"
-    let lookahead = '';
+    let value = '#';
     let idx = 1;
     while (idx < 20 && this.pos + idx < this.text.length) {
       const c = this.peek(idx);
-      if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')) {
-        lookahead += c;
-        idx++;
-      } else {
-        break;
-      }
+      if (!/[a-zA-Z0-9_@]/.test(c)) break;
+      value += c;
+      idx++;
     }
 
-    if (lookahead === 'pragma') {
-      // Emit #pragma as a single keyword token
-      for (let i = 0; i <= 6; i++) {
-        this.advance();
-      }
-      const end = this.currentPosition();
+    if (DIRECTIVES.has(value)) {
+      for (let i = 0; i < value.length; i++) this.advance();
       return {
         type: TokenType.keyword,
-        value: '#pragma',
-        range: { start, end },
-      };
-    } else if (lookahead === 'define') {
-      // Emit #define as a single keyword token
-      for (let i = 0; i <= 6; i++) {
-        this.advance();
-      }
-      const end = this.currentPosition();
-      return {
-        type: TokenType.keyword,
-        value: '#define',
-        range: { start, end },
+        value,
+        range: { start, end: this.currentPosition() },
       };
     }
 
-    // Otherwise, emit # as punctuation
-    this.advance();
-    const end = this.currentPosition();
-    return {
-      type: TokenType.punctuation,
-      value: ch,
-      range: { start, end },
-    };
+    return this.readPunctuation();
   }
 
   // Main tokenization loop

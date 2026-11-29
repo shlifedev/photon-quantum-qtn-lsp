@@ -79,7 +79,7 @@ export interface TypeDefinition extends QtnAstNode {
   kind: TypeKind;
   name: string;
   nameRange?: SourceRange;  // range of the name token only (diagnostics 등 정밀 표시용)
-  modifiers: string[];  // singleton, abstract
+  modifiers: string[];  // singleton, abstract, table, and access modifiers
   fields: FieldDefinition[];
   enumMembers: EnumMemberDefinition[];  // for enum/flags
   baseType?: string;  // enum underlying type: Byte, Int32, etc.
@@ -108,6 +108,7 @@ export interface SignalDefinition extends QtnAstNode {
   kind: 'signal';
   name: string;
   nameRange?: SourceRange;
+  structArgs?: true;
   parameters: ParameterDefinition[];
 }
 
@@ -130,7 +131,8 @@ export interface ImportDefinition extends QtnAstNode {
   kind: 'import' | 'using';
   importKind: ImportKind;
   name: string;
-  size?: number;         // struct import size
+  size?: number;         // struct or component import size
+  table?: true;
   underlyingType?: string; // enum import underlying type
 }
 
@@ -184,4 +186,18 @@ export function makeRange(startLine: number, startChar: number, endLine: number,
     start: { line: startLine, character: startChar },
     end: { line: endLine, character: endChar },
   };
+}
+
+export function collectTypeReferences(definition: Definition): TypeReference[] {
+  const references: TypeReference[] = [];
+  function add(reference: TypeReference): void {
+    references.push(reference);
+    for (const argument of reference.genericArgs) {
+      if ('name' in argument) add(argument);
+    }
+  }
+  const members = 'fields' in definition ? definition.fields :
+    definition.kind === 'signal' ? definition.parameters : [];
+  for (const member of members) add(member.typeRef);
+  return references;
 }

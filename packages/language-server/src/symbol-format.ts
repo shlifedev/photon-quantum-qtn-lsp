@@ -58,5 +58,5 @@ export function buildSignalDetail(def: SignalDefinition): string {
     .map((p) => formatTypeReference(p.typeRef))
     .join(', ');
 
-  return `signal(${paramTypes})`;
+  return `${def.structArgs ? 'signal struct' : 'signal'}(${paramTypes})`;
 }

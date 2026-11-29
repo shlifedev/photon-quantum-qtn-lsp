@@ -1,5 +1,7 @@
 # Quantum DSL (Domain Specific Language) Specification
 
+Quantum 3.1의 추가 문법과 편집기 지원 범위는 [호환성 검토](QUANTUM_3_1_COMPATIBILITY.md)를 참고한다.
+
 > Quantum ECS의 게임 상태를 정의하는 `.qtn` 파일 문법 레퍼런스.
 > DSL 컴파일러는 `.qtn` 파일을 파싱하여 메모리 정렬, 직렬화, 디버깅 헬퍼가 포함된 C# partial struct를 생성한다.
 
