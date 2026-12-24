@@ -320,6 +320,14 @@ public interface ISignalOnDamage {
 signal OnBeforeDamage(FP damage, Resources* resources);
 ```
 
+### `ref` 파라미터
+
+값을 참조로 전달해 수신 측에서 수정할 때 사용한다. `signal struct`에는 사용할 수 없다.
+
+```qtn
+signal OnCalculateDamage(ref FP damage, entity_ref target);
+```
+
 ---
 
 ## 9. Event

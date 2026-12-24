@@ -11,7 +11,7 @@ import {
 } from 'vscode-languageserver';
 import { ProjectModel } from './project-model.js';
 import { nodeKindToSymbolKind } from './symbol-table.js';
-import { buildEventDetail, buildTypeDefinitionDetail, formatTypeReference } from './symbol-format.js';
+import { buildEventDetail, buildTypeDefinitionDetail, formatParameterType, formatTypeReference } from './symbol-format.js';
 import {
   Definition,
   FieldDefinition,
@@ -69,7 +69,7 @@ function createParameterSymbol(parameter: ParameterDefinition): DocumentSymbol {
     kind: SymbolKind.Variable,
     range: sourceRangeToLspRange(parameter.range),
     selectionRange: sourceRangeToLspRange(parameter.range),
-    detail: formatTypeReference(parameter.typeRef),
+    detail: formatParameterType(parameter),
   };
 }
 
@@ -115,7 +115,7 @@ function createDefinitionSymbol(def: Definition): DocumentSymbol {
     }
 
     case 'signal': {
-      const paramTypes = def.parameters.map(p => `${formatTypeReference(p.typeRef)} ${p.name}`).join(', ');
+      const paramTypes = def.parameters.map(p => `${formatParameterType(p)} ${p.name}`).join(', ');
 
       return {
         name: def.name,

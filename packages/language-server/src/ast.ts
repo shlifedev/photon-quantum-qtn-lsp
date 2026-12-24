@@ -98,6 +98,7 @@ export interface ParameterDefinition extends QtnAstNode {
   kind: 'parameter';
   name: string;
   typeRef: TypeReference;
+  passingMode?: 'ref';
 }
 
 // Signal definition

@@ -561,7 +561,7 @@ class Parser {
 
     // signal Foo(params...); or signal Foo;
     if (this.match(TokenType.punctuation, '(')) {
-      parameters = this.parseParameterList();
+      parameters = this.parseParameterList(structArgs);
       this.expect(TokenType.punctuation, ')');
     }
 
@@ -936,7 +936,7 @@ class Parser {
 
   // ── Parameter list (signal) ────────────────────────────────────
 
-  private parseParameterList(): ParameterDefinition[] {
+  private parseParameterList(structArgs: boolean): ParameterDefinition[] {
     const params: ParameterDefinition[] = [];
 
     // Empty parameter list
@@ -946,6 +946,10 @@ class Parser {
 
     while (!this.isEof()) {
       const paramStart = this.current().range;
+      const isRef = this.match(TokenType.keyword, 'ref') !== null;
+      if (isRef && structArgs) {
+        this.addError("'ref' is not allowed in a struct signal", paramStart);
+      }
 
       const typeRef = this.parseTypeRef();
       if (!typeRef) {
@@ -967,6 +971,7 @@ class Parser {
         kind: 'parameter',
         name: nameTok.value,
         typeRef,
+        ...(isRef ? { passingMode: 'ref' as const } : {}),
         range: this.makeRange(paramStart, this.prevRange()),
       });
 

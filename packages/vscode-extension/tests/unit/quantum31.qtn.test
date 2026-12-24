@@ -62,3 +62,8 @@ table component @table {
   FP private;
 //   ^ - storage.modifier.qtn
 }
+
+signal OnCalculate(ref FP value, FP ref);
+//                 ^^^ storage.modifier.qtn
+//                     ^^ support.type.qtn
+//                                  ^^^ - storage.modifier.qtn

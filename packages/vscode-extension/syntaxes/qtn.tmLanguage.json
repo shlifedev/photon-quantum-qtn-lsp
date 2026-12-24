@@ -276,6 +276,10 @@
           },
           "patterns": [
             {
+              "name": "storage.modifier.qtn",
+              "match": "(?<![\\w@])ref\\b(?=\\s+@?[A-Za-z_])"
+            },
+            {
               "include": "#types"
             },
             {

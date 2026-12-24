@@ -1,4 +1,4 @@
-import { SignalDefinition, TypeDefinition, EventDefinition, TypeArgument, TypeReference } from './ast.js';
+import { ParameterDefinition, SignalDefinition, TypeDefinition, EventDefinition, TypeArgument, TypeReference } from './ast.js';
 
 function formatTypeArgument(arg: TypeArgument): string {
   if (!('name' in arg)) {
@@ -31,6 +31,11 @@ export function formatTypeReference(typeRef: TypeReference): string {
   return result;
 }
 
+export function formatParameterType(parameter: ParameterDefinition): string {
+  const type = formatTypeReference(parameter.typeRef);
+  return parameter.passingMode ? `${parameter.passingMode} ${type}` : type;
+}
+
 export function buildTypeDefinitionDetail(def: TypeDefinition): string {
   let detail: string = def.kind;
   if (def.modifiers.length > 0) {
@@ -55,7 +60,7 @@ export function buildEventDetail(def: EventDefinition): string {
 
 export function buildSignalDetail(def: SignalDefinition): string {
   const paramTypes = def.parameters
-    .map((p) => formatTypeReference(p.typeRef))
+    .map(formatParameterType)
     .join(', ');
 
   return `${def.structArgs ? 'signal struct' : 'signal'}(${paramTypes})`;

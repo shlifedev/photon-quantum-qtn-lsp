@@ -2,6 +2,18 @@
 
 Changes apply to VSCode, JetBrains Rider, and Visual Studio 2022 unless an IDE is named.
 
+## [1.1.36] - 2026-12-25
+
+### Fixed
+
+- Read `ref` parameters in ordinary signals, such as `signal OnDamage(ref FP damage);`, with the correct parameter name and type. Hover, go to definition, symbols, and type colors now work for these parameters, and later parameters are no longer lost.
+- Highlight `ref` as a modifier in signal parameters.
+
+### Compatibility notes
+
+- Quantum 3.1 `signal struct` declarations do not accept `ref` parameters. The editor keeps their names and types, while Quantum CodeGen remains responsible for reporting the error.
+- VSCode 1.82+, Rider 2024.3+, and Visual Studio 2022 remain supported. Rider and Visual Studio include a private Node.js runtime.
+
 ## [1.1.35] - 2026-11-29
 
 ### Fixed

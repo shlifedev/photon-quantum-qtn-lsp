@@ -23,7 +23,7 @@ import {
   getDescription,
 } from './builtins.js';
 import { getLocale } from './locale.js';
-import { buildEventDetail, buildSignalDetail, buildTypeDefinitionDetail, formatTypeReference } from './symbol-format.js';
+import { buildEventDetail, buildSignalDetail, buildTypeDefinitionDetail, formatParameterType, formatTypeReference } from './symbol-format.js';
 
 // Symbol information for types, constants, and definitions
 export interface SymbolInfo {
@@ -356,7 +356,7 @@ export class SymbolTable {
 
   // Create signal parameter symbol
   private createParameterSymbol(parameter: ParameterDefinition, fileUri: string): SymbolInfo {
-    const typeStr = formatTypeReference(parameter.typeRef);
+    const typeStr = formatParameterType(parameter);
     return {
       name: parameter.name,
       kind: SymbolKind.Variable,

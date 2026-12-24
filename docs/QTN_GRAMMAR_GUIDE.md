@@ -13,7 +13,7 @@ TextMate 문법의 원본은 `packages/shared/syntaxes/qtn.tmLanguage.json`이�
 | 분류 | 스코프 | 키워드 |
 |------|--------|--------|
 | 선언 | `keyword.declaration.qtn` | `component` `struct` `input` `event` `signal` `global` `enum` `flags` `union` `asset` |
-| 수식어 | `storage.modifier.qtn` | `singleton` `abstract` `table` `public` `internal` `private` |
+| 수식어 | `storage.modifier.qtn` | `singleton` `abstract` `table` `public` `internal` `private`, 시그널 매개변수의 `ref` |
 | 제어 | `keyword.control.qtn` | `import` `using` `synced` `local` `remote` `nothashed` `client` `server` |
 | 전처리기 | `keyword.control.directive.qtn` | `#pragma` `#define` `#ifdef` `#ifndef` `#else` `#endif` |
 

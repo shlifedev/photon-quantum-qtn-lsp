@@ -3,24 +3,16 @@
 Syntax highlighting and Language Server support for Photon Quantum3 DSL (`.qtn`) files in Visual Studio Code, including autocomplete, go-to-definition, hover information, and symbols.
 
 <!-- release-notes:start -->
-## [1.1.35] - 2026-11-29
+## [1.1.36] - 2026-12-25
 
 ### Fixed
 
-- Keep fields from matching partial declarations when another declaration uses the same name with a different kind. Results no longer depend on file indexing order.
-- Preserve unfinished numeric values while editing without showing `NaN` in symbols and type descriptions, and retain the following declaration.
-- Resolve hover and definition links consistently for event parents and type references, including escaped names and the end of a name. Field names that match a type no longer navigate to that unrelated type.
-- Restrict input-only completion suggestions to input blocks, and describe signal arguments as parameters in hover text.
-
-### Changed
-
-- Keep VSCode and Visual Studio bracket, comment, and folding settings in one shared source. Package checks now reject stale or missing copies.
-- Use the same full verification command for local and Docker builds, and check the exact VSCode and Rider archives produced by the combined Docker build.
+- Read `ref` parameters in ordinary signals, such as `signal OnDamage(ref FP damage);`, with the correct parameter name and type. Hover, go to definition, symbols, and type colors now work for these parameters, and later parameters are no longer lost.
+- Highlight `ref` as a modifier in signal parameters.
 
 ### Compatibility notes
 
-- Conditional branches are both indexed; Unity build symbols do not select an active branch. Quantum CodeGen remains responsible for compiler diagnostics and generated C# code.
-- Ordinary signals with `ref` parameters retain the known [parsing limitation](https://github.com/shlifedev/photon-quantum-qtn-lsp/issues/29).
+- Quantum 3.1 `signal struct` declarations do not accept `ref` parameters. The editor keeps their names and types, while Quantum CodeGen remains responsible for reporting the error.
 - VSCode 1.82+, Rider 2024.3+, and Visual Studio 2022 remain supported. Rider and Visual Studio include a private Node.js runtime.
 
 [Full changelog](https://github.com/shlifedev/photon-quantum-qtn-lsp/blob/main/CHANGELOG.md)
